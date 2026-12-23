@@ -1,0 +1,47 @@
+name: Fix asset filename encoding
+
+on:
+  push:
+    paths:
+      - '.github/workflows/fix-asset-names.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fix corrupted texture filename
+        run: |
+          set -euo pipefail
+          python3 -c "
+          from pathlib import Path
+          base = Path('Textures')
+          name = 'street_sign_' + chr(0x4eba) + chr(0x6c11) + chr(0x8def) + '.png'
+          matches = list(base.glob('street_sign_*.png'))
+          assert len(matches) == 1, matches
+          src = matches[0]
+          dst = base / name
+          if src != dst:
+              src.rename(dst)
+          si = Path(str(src) + '.import')
+          di = Path(str(dst) + '.import')
+          if si.exists() and si != di:
+              si.rename(di)
+          print('renamed', repr(str(src)), '->', repr(str(dst)))
+          "
+          ls -la Textures/street_sign_*
+
+      - name: Remove temporary workflows and push
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -f .github/workflows/restore-assets.yml .github/workflows/fix-asset-names.yml
+          git add -A
+          git commit -m "Fix non-ASCII texture filename and remove temporary workflows"
+          git push origin HEAD:main
