@@ -1,0 +1,39 @@
+name: Restore project assets
+
+on:
+  push:
+    paths:
+      - '.github/workflows/restore-assets.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download and unpack project archive
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-delay 3 -o /tmp/p1 https://litter.catbox.moe/hvf3kk.bin
+          curl -fsSL --retry 5 --retry-delay 3 -o /tmp/p2 https://litter.catbox.moe/j5m9nd.bin
+          curl -fsSL --retry 5 --retry-delay 3 -o /tmp/p3 https://litter.catbox.moe/27umco.bin
+          curl -fsSL --retry 5 --retry-delay 3 -o /tmp/p4 https://litter.catbox.moe/d596s8.bin
+          cat /tmp/p1 /tmp/p2 /tmp/p3 /tmp/p4 > /tmp/lk_assets.zip
+          test "$(stat -c%s /tmp/lk_assets.zip)" = "68828259"
+          echo "097c74cdc8ceb7bb4deddacf741b76604592f4aa5da6db618d309d6e0a1dbc63  /tmp/lk_assets.zip" | sha256sum -c -
+          unzip -q -o /tmp/lk_assets.zip -d .
+          echo "Top-level files: $(find . -maxdepth 1 -type f | wc -l)"
+          echo "Total files: $(find . -type f ! -path './.git/*' | wc -l)"
+
+      - name: Commit and push full project
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Add complete Lingkong Flight Simulator source and assets"
+          git push origin HEAD:main
