@@ -17,3 +17,7 @@ export/
 *.exe
 *.bat
 *.cmd
+
+# Release 工作流在构建时下载的 SITL 运行时（打包进 EXE，不提交到仓库）
+SITL/python/
+SITL/SimEngine/
