@@ -39,11 +39,10 @@ jobs:
           mkdir -p build
           /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --export-release "Windows" "build/LingkongFlightSimulator.exe"
           test -s build/LingkongFlightSimulator.exe
-          mv build/LingkongFlightSimulator.exe "build/凌空飞行模拟器.exe"
           cd build
-          zip -9 -j ../Lingkong-Flight-Simulator-Windows-x64.zip "凌空飞行模拟器.exe"
+          zip -9 -j ../Lingkong-Flight-Simulator-Windows-x64.zip "LingkongFlightSimulator.exe"
           cd ..
-          ls -lh "build/凌空飞行模拟器.exe" Lingkong-Flight-Simulator-Windows-x64.zip
+          ls -lh "build/LingkongFlightSimulator.exe" Lingkong-Flight-Simulator-Windows-x64.zip
 
       - name: Publish GitHub Release
         env:
@@ -53,9 +52,11 @@ jobs:
           set -euo pipefail
           TAG="v1.0.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "Lingkong-Flight-Simulator-Windows-x64.zip" "build/凌空飞行模拟器.exe" --clobber
+            OLD_ID=$(gh api "repos/${GH_REPO}/releases/tags/${TAG}" --jq '.assets[] | select(.name=="default.exe") | .id' || true)
+            if [ -n "$OLD_ID" ]; then gh api -X DELETE "repos/${GH_REPO}/releases/assets/${OLD_ID}"; fi
+            gh release upload "$TAG" "Lingkong-Flight-Simulator-Windows-x64.zip" "build/LingkongFlightSimulator.exe" --clobber
           else
-            gh release create "$TAG" "Lingkong-Flight-Simulator-Windows-x64.zip" "build/凌空飞行模拟器.exe" \
+            gh release create "$TAG" "Lingkong-Flight-Simulator-Windows-x64.zip" "build/LingkongFlightSimulator.exe" \
               --title "凌空 · 飞行模拟器 v1.0.0" \
-              --notes "Windows x64 单文件成品，免安装。下载后直接运行“凌空飞行模拟器.exe”，或解压 Lingkong-Flight-Simulator-Windows-x64.zip 后运行。"
+              --notes "Windows x64 单文件成品，免安装。下载后直接运行 LingkongFlightSimulator.exe，或解压 Lingkong-Flight-Simulator-Windows-x64.zip 后运行。"
           fi
