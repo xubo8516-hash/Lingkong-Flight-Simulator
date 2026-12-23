@@ -4,6 +4,16 @@
 
 ![凌空 Logo](lingkong.png)
 
+## Windows 成品下载
+
+无需安装 Godot，Windows 10/11 x64 可直接运行：
+
+- [GitHub Releases 下载页](https://github.com/xubo8516-hash/Lingkong-Flight-Simulator/releases/latest)
+- 单文件成品：`凌空飞行模拟器.exe`（资源已内嵌，双击即可运行）
+- 压缩包：`Lingkong-Flight-Simulator-Windows-x64.zip`（含 EXE 与使用说明）
+
+> 首次运行如遇到 Windows SmartScreen 提示，点击“更多信息 → 仍要运行”。
+
 ## 功能
 
 - **训练与考试**：悬停训练、自旋训练、八字训练、倒飞八字、视距内考试、超视距考试、教员考试、自定义考试。
@@ -73,6 +83,7 @@ godot --path . --windowed -- --preview  # 程序化预览截图
 ```
 .
 ├─ project.godot           # 工程配置（主场景 Exam.tscn）
+├─ export_presets.cfg      # Windows x64 单文件导出配置
 ├─ Exam.gd / Exam.tscn     # 主逻辑、HUD、飞行/任务流程
 ├─ Field.gd                # 场地运行时优化（草丛、LOD、可见范围）
 ├─ Flight.gd / Plane.gd    # 六旋翼 / 垂起固定翼飞行动力学
