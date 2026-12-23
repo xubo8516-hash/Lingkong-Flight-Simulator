@@ -22,12 +22,16 @@ func _ready() -> void:
 	})
 	add_child(motor)
 	for layer_name in ["wind", "rain", "birds"]:
-		var path: String = "res://Acoustics/" + str(layer_name) + ".wav"
+		var path: String = "res://Acoustics/" + str(layer_name) + ".wav.bin"
+		if not FileAccess.file_exists(path):
+			path = "res://Acoustics/" + str(layer_name) + ".wav"
 		var clip = AudioStreamWAV.load_from_file(path)
+		if clip == null:
+			clip = load("res://Acoustics/" + str(layer_name) + ".wav")
 		if clip == null:
 			continue
 		clip.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		clip.loop_end = clip.data.size() / 2
+		clip.loop_end = clip.data.size() / 2 if clip.data.size() > 0 else int(clip.get_length() * clip.mix_rate)
 		var player = AudioStreamPlayer.new()
 		player.stream = clip
 		player.volume_db = -80.0
