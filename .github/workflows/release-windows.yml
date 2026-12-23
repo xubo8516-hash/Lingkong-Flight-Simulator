@@ -7,6 +7,9 @@ on:
       - main
     paths:
       - '.github/workflows/release-windows.yml'
+      - 'SITL/**'
+      - 'Dispatch.gd'
+      - 'export_presets.cfg'
 
 permissions:
   contents: write
@@ -31,6 +34,29 @@ jobs:
           unzip -q -j /tmp/templates.tpz "templates/windows_release_x86_64.exe" "templates/version.txt" -d "$TPL_DIR"
           ls -lh "$TPL_DIR"
 
+      - name: Prepare bundled SITL runtime
+        run: |
+          set -euo pipefail
+          mkdir -p SITL/python SITL/SimEngine
+          curl -fsSL --retry 3 --retry-delay 2 -o /tmp/python-embed.zip "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip"
+          unzip -q -o /tmp/python-embed.zip -d SITL/python
+          BASE="https://firmware.ardupilot.org/Tools/MissionPlanner/sitl"
+          curl -fsSL --retry 3 --retry-delay 2 -o SITL/SimEngine/ArduCopter.exe "$BASE/CopterStable/ArduCopter.elf"
+          curl -fsSL --retry 3 --retry-delay 2 -o SITL/SimEngine/ArduPlane.exe "$BASE/PlaneStable/ArduPlane.elf"
+          for dll in cyggcc_s-seh-1.dll cygiconv-2.dll cygintl-8.dll cygstdc++-6.dll cygwin1.dll; do
+            curl -fsSL --retry 3 --retry-delay 2 -o "SITL/SimEngine/$dll" "$BASE/$dll"
+          done
+          curl -fsSL --retry 3 --retry-delay 2 -o SITL/SimEngine/copter.parm "https://raw.githubusercontent.com/ArduPilot/ardupilot/master/Tools/autotest/default_params/copter.parm"
+          curl -fsSL --retry 3 --retry-delay 2 -o SITL/SimEngine/quadplane.parm "https://raw.githubusercontent.com/ArduPilot/ardupilot/master/Tools/autotest/default_params/quadplane.parm"
+          test -s SITL/python/python.exe
+          test -s SITL/SimEngine/ArduCopter.exe
+          test -s SITL/SimEngine/ArduPlane.exe
+          test -s SITL/SimEngine/copter.parm
+          test -s SITL/SimEngine/quadplane.parm
+          test -s SITL/external_sitl.py
+          test -s SITL/station.py
+          ls -lh SITL/SimEngine
+
       - name: Export Windows x64 build
         run: |
           set -euo pipefail
@@ -51,12 +77,14 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v1.0.0"
+          NOTES="Windows x64 单文件成品，免安装。已内置虚拟飞控、Python 运行时与 SITL 引擎，不再依赖开发目录；使用 WKDES / Mission Planner 联动时需本机已安装对应地面站软件。首次打开地面站会把运行组件释放到 EXE 同目录的 runtime 文件夹。"
           if gh release view "$TAG" >/dev/null 2>&1; then
             OLD_ID=$(gh api "repos/${GH_REPO}/releases/tags/${TAG}" --jq '.assets[] | select(.name=="default.exe") | .id' || true)
             if [ -n "$OLD_ID" ]; then gh api -X DELETE "repos/${GH_REPO}/releases/assets/${OLD_ID}"; fi
             gh release upload "$TAG" "Lingkong-Flight-Simulator-Windows-x64.zip" "build/LingkongFlightSimulator.exe" --clobber
+            gh release edit "$TAG" --title "凌空 · 飞行模拟器 v1.0.0" --notes "$NOTES"
           else
             gh release create "$TAG" "Lingkong-Flight-Simulator-Windows-x64.zip" "build/LingkongFlightSimulator.exe" \
               --title "凌空 · 飞行模拟器 v1.0.0" \
-              --notes "Windows x64 单文件成品，免安装。下载后直接运行 LingkongFlightSimulator.exe，或解压 Lingkong-Flight-Simulator-Windows-x64.zip 后运行。"
+              --notes "$NOTES"
           fi
