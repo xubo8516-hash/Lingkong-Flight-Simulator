@@ -1,0 +1,61 @@
+name: Build Windows release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/release-windows.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2 and Windows export template
+        run: |
+          set -euo pipefail
+          TAG="4.7.2-stable"
+          TPL_DIR="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p /tmp/godot "$TPL_DIR"
+          curl -fsSL --retry 3 --retry-delay 2 -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${TAG}/Godot_v${TAG}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+          curl -fsSL --retry 3 --retry-delay 2 -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${TAG}/Godot_v${TAG}_export_templates.tpz"
+          unzip -q -j /tmp/templates.tpz "templates/windows_release_x86_64.exe" "templates/version.txt" -d "$TPL_DIR"
+          ls -lh "$TPL_DIR"
+
+      - name: Export Windows x64 build
+        run: |
+          set -euo pipefail
+          # 将环境 WAV 复制为不被 Godot 当成导入资源的 .bin 原始副本，随包导出
+          for n in wind rain birds; do cp "Acoustics/$n.wav" "Acoustics/$n.wav.bin"; done
+          mkdir -p build
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --export-release "Windows" "build/LingkongFlightSimulator.exe"
+          test -s build/LingkongFlightSimulator.exe
+          mv build/LingkongFlightSimulator.exe "build/凌空飞行模拟器.exe"
+          cd build
+          zip -9 -j ../Lingkong-Flight-Simulator-Windows-x64.zip "凌空飞行模拟器.exe"
+          cd ..
+          ls -lh "build/凌空飞行模拟器.exe" Lingkong-Flight-Simulator-Windows-x64.zip
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="v1.0.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "Lingkong-Flight-Simulator-Windows-x64.zip" "build/凌空飞行模拟器.exe" --clobber
+          else
+            gh release create "$TAG" "Lingkong-Flight-Simulator-Windows-x64.zip" "build/凌空飞行模拟器.exe" \
+              --title "凌空 · 飞行模拟器 v1.0.0" \
+              --notes "Windows x64 单文件成品，免安装。下载后直接运行“凌空飞行模拟器.exe”，或解压 Lingkong-Flight-Simulator-Windows-x64.zip 后运行。"
+          fi
