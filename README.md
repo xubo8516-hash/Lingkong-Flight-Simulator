@@ -9,7 +9,7 @@
 无需安装 Godot，Windows 10/11 x64 可直接运行：
 
 - [GitHub Releases 下载页](https://github.com/xubo8516-hash/Lingkong-Flight-Simulator/releases/latest)
-- 单文件成品：`LingkongFlightSimulator.exe`（资源已内嵌，双击即可运行）
+- 单文件成品：`LingkongFlightSimulator.exe`（运行资源、Python 与地面站 SITL 运行时均已内嵌，双击即可运行）
 - 压缩包：`Lingkong-Flight-Simulator-Windows-x64.zip`
 
 > 首次运行如遇到 Windows SmartScreen 提示，点击“更多信息 → 仍要运行”。
@@ -20,7 +20,7 @@
 - **自由飞行**：可调风力、风向、时间、天气与画质选项；支持第一/第三人称、围栏窗口、跟随、俯视、机载视角。
 - **机型**：T1600S 六旋翼、F350 垂起固定翼（含固定翼巡航模式）、X450 装调讲解台。
 - **人物漫游**：在 2 万平米级训练场内以第一/第三人称自由行走，观察各训练区与机场环境。
-- **地面站联动**：支持 WKDES / Mission Planner 联动教学（外部连接需先在“地面站设置”中配置）。
+- **地面站联动**：支持 WKDES / Mission Planner 联动教学；成品已内置虚拟飞控（ArduCopter / ArduPlane）与 Python 运行时，本机安装对应地面站客户端即可使用。
 - **中文语音提示**：系统中文 TTS 实时播报；内置音色切换；**设置 → 声音 → 编辑提示词文字** 可按编号修改每一条提示语（屏幕提示条与语音共用同一句文字，留空即不播报）。
 - **桨叶声音引擎**：六桨独立合成（基于烘焙声学表的 DroneSynthCore / DroneAudioEngine），随姿态、转速、多普勒与桨叶拍频变化；风、雨、鸟鸣等环境声由 Soundscape 独立混合。
 - **品牌与界面**：浅色/深色界面、清晰的飞行仪表、回放复盘与评分报告。
@@ -78,12 +78,19 @@ godot --path . --windowed -- --preview  # 程序化预览截图
 
 默认提示语文案、分组和触发说明全部定义在 `Voice.gd` 的 `PROMPTS` 与 `GROUPS` 中，便于二次开发。
 
+## 地面站联动
+
+- 成品 EXE 已内嵌 Python 3.11、`external_sitl.py`、`station.py` 以及 `SimEngine`（ArduCopter / ArduPlane）。首次启动地面站时，程序会把运行组件释放到 EXE 同目录的 `runtime/` 文件夹，无需再安装 Python 或开发目录。
+- 仍需本机已安装 **WKDES**（含 `walkeraSITL`）或 **Mission Planner** 客户端；程序会扫描常见安装目录、注册表，以及 EXE 同目录/上级目录中的 `MissionPlannerPortable`、`WKDES`、`WKDS`、`Walkera/WKDES`。
+- 从源码运行时可把运行时文件放到项目 `SITL/` 目录，或沿用开发目录结构（在 `res://../../` 放置 `external_sitl.py`、`station.py`、`SimEngine` 与内置 Python）。
+
 ## 目录结构
 
 ```
 .
 ├─ project.godot           # 工程配置（主场景 Exam.tscn）
 ├─ export_presets.cfg      # Windows x64 单文件导出配置
+├─ Dispatch.gd             # 外部地面站 / 虚拟飞控启动与联动
 ├─ Exam.gd / Exam.tscn     # 主逻辑、HUD、飞行/任务流程
 ├─ Field.gd                # 场地运行时优化（草丛、LOD、可见范围）
 ├─ Flight.gd / Plane.gd    # 六旋翼 / 垂起固定翼飞行动力学
@@ -93,6 +100,7 @@ godot --path . --windowed -- --preview  # 程序化预览截图
 ├─ DroneAudioEngine.gd     # 音频输出与位姿驱动
 ├─ Soundscape.gd           # 风声、雨声、鸟鸣等环境声混合
 ├─ Acoustics/              # 环境音 WAV 与烘焙声学表 drone_engine_tables.bin
+├─ SITL/                   # 地面站联动脚本；Release 构建时自动补入 Python 与 SimEngine 并内嵌进 EXE
 ├─ Livery.gd               # 品牌资产构建脚本（由 lingkong.png 生成图标/容器涂装）
 ├─ UAVLab/                 # X450 装调讲解模块
 ├─ *.glb / *.scn / *.png   # 模型、场景与贴图
@@ -113,6 +121,7 @@ godot --path . --windowed -- --preview  # 程序化预览截图
 
 - 引擎：[Godot Engine](https://godotengine.org/)（MIT License）。
 - `UAVLab/Sans.otf` 字体的授权见 `UAVLab/OFL.txt`。
+- 地面站联动内置的 ArduPilot SITL 来自 ArduPilot 官方发布（GPLv3），Python 运行时来自 Python Software Foundation（PSF License）。
 - 其余模型、场景、贴图与音频素材由本项目团队制作/整理；如用于商业分发请自行确认素材授权。
 
 ## 许可
