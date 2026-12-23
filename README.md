@@ -9,8 +9,8 @@
 无需安装 Godot，Windows 10/11 x64 可直接运行：
 
 - [GitHub Releases 下载页](https://github.com/xubo8516-hash/Lingkong-Flight-Simulator/releases/latest)
-- 单文件成品：`凌空飞行模拟器.exe`（资源已内嵌，双击即可运行）
-- 压缩包：`Lingkong-Flight-Simulator-Windows-x64.zip`（含 EXE 与使用说明）
+- 单文件成品：`LingkongFlightSimulator.exe`（资源已内嵌，双击即可运行）
+- 压缩包：`Lingkong-Flight-Simulator-Windows-x64.zip`
 
 > 首次运行如遇到 Windows SmartScreen 提示，点击“更多信息 → 仍要运行”。
 
