@@ -1,0 +1,19 @@
+# Godot 4 缓存与导入产物（首次打开会自动重建）
+.godot/
+*.translation
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
+
+# 本地导出与调试产物
+build/
+export/
+*.pck
+*.exe
+*.bat
+*.cmd

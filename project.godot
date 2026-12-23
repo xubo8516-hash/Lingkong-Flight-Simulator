@@ -1,0 +1,41 @@
+; Linwan / static terrain
+config_version=5
+
+[application]
+config/name="凌空 · 飞行模拟器"
+config/icon="res://Icon.png"
+boot_splash/image="res://Launch.png"
+boot_splash/bg_color=Color(1, 1, 1, 1)
+boot_splash/fullsize=true
+boot_splash/use_filter=true
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/林湾 · 飞行训练场"
+run/main_scene="res://Exam.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[display]
+window/size/mode=3
+window/vsync/vsync_mode=1
+window/energy_saving/keep_screen_on=true
+window/stretch/aspect="expand"
+
+
+window/stretch/mode="canvas_items"
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/window_width_override=1280
+window/size/window_height_override=720
+
+[audio]
+general/text_to_speech=true
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=1
+textures/default_filters/anisotropic_filtering_level=3
+lights_and_shadows/directional_shadow/size=4096
+
+
+[physics]
+common/physics_interpolation=true

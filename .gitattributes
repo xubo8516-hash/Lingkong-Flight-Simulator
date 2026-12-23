@@ -1,0 +1,13 @@
+# 文本文件按 LF 存储
+* text=auto
+
+# 二进制资源（避免行尾/编码转换与无意义的文本 diff）
+*.glb binary
+*.scn binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.wav binary
+*.bin binary
+*.otf binary
+*.ttf binary
