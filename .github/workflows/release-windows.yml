@@ -1,0 +1,121 @@
+name: Build Windows release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/release-windows.yml'
+      - '**/*.gd'
+      - '**/*.tscn'
+      - '**/*.tres'
+      - 'Acoustics/**'
+      - 'SITL/**'
+      - 'export_presets.cfg'
+      - 'project.godot'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2 and Windows export template
+        run: |
+          set -euo pipefail
+          TAG="4.7.2-stable"
+          TPL_DIR="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p /tmp/godot "$TPL_DIR"
+          curl -fsSL --retry 3 --retry-delay 2 -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${TAG}/Godot_v${TAG}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+          curl -fsSL --retry 3 --retry-delay 2 -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${TAG}/Godot_v${TAG}_export_templates.tpz"
+          unzip -q -j /tmp/templates.tpz "templates/windows_release_x86_64.exe" "templates/version.txt" -d "$TPL_DIR"
+          ls -lh "$TPL_DIR"
+
+      - name: Prepare bundled SITL runtime
+        run: |
+          set -euo pipefail
+          mkdir -p SITL/python SITL/SimEngine
+          curl -fsSL --retry 3 --retry-delay 2 -o /tmp/python-embed.zip "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip"
+          unzip -q -o /tmp/python-embed.zip -d SITL/python
+          BASE="https://firmware.ardupilot.org/Tools/MissionPlanner/sitl"
+          curl -fsSL --retry 3 --retry-delay 2 -o SITL/SimEngine/ArduCopter.exe "$BASE/CopterStable/ArduCopter.elf"
+          curl -fsSL --retry 3 --retry-delay 2 -o SITL/SimEngine/ArduPlane.exe "$BASE/PlaneStable/ArduPlane.elf"
+          for dll in cyggcc_s-seh-1.dll cygiconv-2.dll cygintl-8.dll cygstdc++-6.dll cygwin1.dll; do
+            curl -fsSL --retry 3 --retry-delay 2 -o "SITL/SimEngine/$dll" "$BASE/$dll"
+          done
+          curl -fsSL --retry 3 --retry-delay 2 -o SITL/SimEngine/copter.parm "https://raw.githubusercontent.com/ArduPilot/ardupilot/master/Tools/autotest/default_params/copter.parm"
+          curl -fsSL --retry 3 --retry-delay 2 -o SITL/SimEngine/quadplane.parm "https://raw.githubusercontent.com/ArduPilot/ardupilot/master/Tools/autotest/default_params/quadplane.parm"
+          test -s SITL/python/python.exe
+          test -s SITL/SimEngine/ArduCopter.exe
+          test -s SITL/SimEngine/ArduPlane.exe
+          test -s SITL/SimEngine/copter.parm
+          test -s SITL/SimEngine/quadplane.parm
+          test -s SITL/external_sitl.py
+          test -s SITL/station.py
+          ls -lh SITL/SimEngine
+
+      - name: Import resources and run logic regression tests
+        run: |
+          set -euo pipefail
+          GODOT=/tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+          "$GODOT" --headless --path . --import
+          "$GODOT" --headless --path . -- --test
+
+      - name: Export Windows x64 build
+        run: |
+          set -euo pipefail
+          # 将环境 WAV 复制为不被 Godot 当成导入资源的 .bin 原始副本，随包导出
+          for n in wind rain birds; do cp "Acoustics/$n.wav" "Acoustics/$n.wav.bin"; done
+          mkdir -p build
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --export-release "Windows" "build/LingkongFlightSimulator.exe"
+          test -s build/LingkongFlightSimulator.exe
+          cd build
+          zip -9 -j ../Lingkong-Flight-Simulator-Windows-x64.zip "LingkongFlightSimulator.exe"
+          cd ..
+          SHA=$(sha256sum build/LingkongFlightSimulator.exe | awk '{print $1}')
+          echo "EXE_SHA256=$SHA" >> "$GITHUB_ENV"
+          printf '%s  LingkongFlightSimulator.exe\n' "$SHA" > /tmp/LingkongFlightSimulator.exe.sha256
+          ls -lh "build/LingkongFlightSimulator.exe" Lingkong-Flight-Simulator-Windows-x64.zip
+
+      - name: Build SM600 legacy patch package
+        run: |
+          set -euo pipefail
+          python3 tools/build_sm600_patch.py --sha "$EXE_SHA256" --version "v1.0.2" --out "Lingkong-SM600-Patch.zip"
+          unzip -l Lingkong-SM600-Patch.zip
+          ls -lh Lingkong-SM600-Patch.zip
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="v1.0.2"
+          TITLE="凌空 · 飞行模拟器 v1.0.2（逐通道绑定与校准）"
+          cat > release-notes.md <<'EOF'
+          Windows x64 单文件成品，免安装。已内置虚拟飞控、Python 运行时与 SITL 引擎，不再依赖开发目录；使用 WKDES / Mission Planner 联动时需本机已安装对应地面站软件。
+
+          ## v1.0.2 更新
+          - 遥控设置页改为“逐通道绑定 + 逐通道校准”：偏航 / 油门 / 滚转 / 俯仰 四个通道分别点“点击绑定”，推动对应摇杆完成绑定；四个通道都绑定后逐个点“校准”，按提示做“居中 → 一边打满 → 反方向打满”（推哪边都可以，程序自动识别方向）。
+          - 每个通道独立记录中位与正/反行程，支持不对称行程和单独反向；界面显示当前通道实时数值、绑定轴号、中位与行程。
+          - 保留设备切换、系统手柄测试（joy.cpl）、原始轴 0–7 实时数值与排查提示；SM600 建议档位 Reflex XTR，切档后断电重开，优先 USB 2.0 口。
+          - 修复负方向行程归一化符号问题；其他飞行逻辑、模型与场景未改动。旧配置可兼容读取，但升级到 v1.0.2 后需按新流程重新绑定并校准四个通道。
+
+          ## 老版本补丁（v1.0.0 / v1.0.1 → v1.0.2）
+          已经下载 v1.0.0 或 v1.0.1 的用户可直接下载 `Lingkong-SM600-Patch.zip`，解压后双击 `apply_patch.bat`，按提示选择旧版 `LingkongFlightSimulator.exe`。脚本会自动关闭旧程序、备份旧版、从本 Release 下载并校验 v1.0.2 成品、替换并启动。
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "Lingkong-Flight-Simulator-Windows-x64.zip" "build/LingkongFlightSimulator.exe" "Lingkong-SM600-Patch.zip" --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md
+          else
+            gh release create "$TAG" "Lingkong-Flight-Simulator-Windows-x64.zip" "build/LingkongFlightSimulator.exe" "Lingkong-SM600-Patch.zip" \
+              --title "$TITLE" \
+              --notes-file release-notes.md
+          fi
