@@ -26,6 +26,14 @@ static func axis_value(raw:float,center:float,span:float,sgn:float)->float:
     if absf(v)<.06:return 0.
     return signf(v)*(absf(v)-.06)/.94
 
+static func axis_value_range(raw:float,center:float,neg_span:float,pos_span:float,sgn:float)->float:
+    if pos_span<=0.01 or neg_span<=0.01:return 0.
+    var v=(raw-center)*sgn
+    v=v/pos_span if v>=0. else v/neg_span
+    v=clampf(v,-1.,1.)
+    if absf(v)<.06:return 0.
+    return signf(v)*(absf(v)-.06)/.94
+
 static func detect_axis(start:Array,peak:Array)->Dictionary:
     var best_axis=0
     var best_delta=0.

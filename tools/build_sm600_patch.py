@@ -2,7 +2,7 @@
 """把 SM600-Patch 模板打包成可发布的 Windows 一键补丁。
 
 用法：
-  python3 tools/build_sm600_patch.py --sha <新成品EXE的SHA256> [--version v1.0.1] [--out Lingkong-SM600-Patch.zip]
+  python3 tools/build_sm600_patch.py --sha <新成品EXE的SHA256> [--version v1.0.2] [--out Lingkong-SM600-Patch.zip]
 """
 import argparse
 import hashlib
@@ -22,7 +22,7 @@ def crlf(data: bytes) -> bytes:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--sha", required=True, help="新版 LingkongFlightSimulator.exe 的 SHA256（hex）")
-    ap.add_argument("--version", default="v1.0.1")
+    ap.add_argument("--version", default="v1.0.2")
     ap.add_argument("--out", default=str(ROOT / "Lingkong-SM600-Patch.zip"))
     args = ap.parse_args()
     sha = args.sha.strip().lower()
