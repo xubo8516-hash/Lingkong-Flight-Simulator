@@ -11,6 +11,7 @@
 - [GitHub Releases 下载页](https://github.com/xubo8516-hash/Lingkong-Flight-Simulator/releases/latest)
 - 单文件成品：`LingkongFlightSimulator.exe`（运行资源、Python 与地面站 SITL 运行时均已内嵌，双击即可运行）
 - 压缩包：`Lingkong-Flight-Simulator-Windows-x64.zip`
+- 老版本（v1.0.0）用户补丁：`Lingkong-SM600-Patch.zip`（见下方“SM600 遥控器适配”）
 
 > 首次运行如遇到 Windows SmartScreen 提示，点击“更多信息 → 仍要运行”。
 
@@ -53,7 +54,7 @@ godot --path . --windowed -- --preview  # 程序化预览截图
 
 | 操作 | 按键 / 方式 |
 | --- | --- |
-| 遥控器摇杆 | 键盘方向键或 W/A/S/D（按美国手/日本手/中国手设置映射） |
+| 遥控器摇杆 | 键盘方向键或 W/A/S/D（按美国手/日本手/中国手设置映射）；也支持 USB 模拟遥控器（SM600 见下） |
 | 切换视角 | `C`（页面内也有“视角”按钮） |
 | 重置飞机 | `R` |
 | 暂停 / 继续（回放） | `空格` |
@@ -65,6 +66,17 @@ godot --path . --windowed -- --preview  # 程序化预览截图
 | 人物漫游转视角 | `Tab` 捕获鼠标，右键释放后点击继续观察 |
 
 具体摇杆通道、行程与校准可在 **设备与环境** 中调整。
+
+## SM600 遥控器适配（v1.0.1）
+
+- 支持 **FlySky FS-SM600** 等 USB 模拟遥控器：自动识别设备名并选中，新增“自动识别轴与行程”6 步向导，按实际推杆识别 4 个通道的轴序、方向与行程；不再要求油门轴必须回中。
+- SM600 使用步骤：4 档模式开关拨到 **Reflex XTR** → 关闭遥控器电源再重新打开 → 插 USB（优先 USB 2.0 口）→ 在 **设置 → 遥控** 点“点击刷新/切换设备” → “自动识别轴与行程” → 按屏幕 6 步提示推杆。
+- “设置 → 遥控”页提供“打开系统手柄测试”（Windows `joy.cpl`）按钮与原始轴 0–7 实时数值。若 `joy.cpl` 里都看不到 SM600，说明 Windows 没有枚举到设备，请先检查档位、断电重开、USB 口/线。
+- 原有键盘操作、美国手/日本手/中国手映射、“双杆居中校准”和旧配置文件保持兼容；旧配置没有 `spans` 时自动按 `1.0` 处理。
+
+### 老版本一键补丁
+
+已经下载过 v1.0.0 的用户不必重新下载完整安装包：到 [Releases](https://github.com/xubo8516-hash/Lingkong-Flight-Simulator/releases) 下载 `Lingkong-SM600-Patch.zip`，解压后双击 `apply_patch.bat`，按提示选择旧版 `LingkongFlightSimulator.exe`（自动在桌面/下载/文档里查找，也可把 EXE 拖进窗口或拖到 bat 上）。脚本会自动关闭旧程序、备份旧版、下载并校验 v1.0.1 成品、替换并启动。详细步骤见压缩包里的 `使用说明.txt`。
 
 ## 语音提示自定义
 
@@ -92,15 +104,19 @@ godot --path . --windowed -- --preview  # 程序化预览截图
 ├─ export_presets.cfg      # Windows x64 单文件导出配置
 ├─ Dispatch.gd             # 外部地面站 / 虚拟飞控启动与联动
 ├─ Exam.gd / Exam.tscn     # 主逻辑、HUD、飞行/任务流程
+├─ ExamSM600.gd            # 遥控设置页与 SM600 自动识别向导（继承 Exam.gd，仅覆写遥控部分）
 ├─ Field.gd                # 场地运行时优化（草丛、LOD、可见范围）
 ├─ Flight.gd / Plane.gd    # 六旋翼 / 垂起固定翼飞行动力学
 ├─ Judge.gd                # 训练与考试评判规则
 ├─ Voice.gd                # 中文 TTS、音色与提示词管理
+├─ Controller.gd           # 遥控器识别、轴检测与行程归一化（SM600 等 USB 手柄）
 ├─ DroneSynthCore.gd       # 六桨物理声学合成核心（读取烘焙声学表）
 ├─ DroneAudioEngine.gd     # 音频输出与位姿驱动
 ├─ Soundscape.gd           # 风声、雨声、鸟鸣等环境声混合
 ├─ Acoustics/              # 环境音 WAV 与烘焙声学表 drone_engine_tables.bin
 ├─ SITL/                   # 地面站联动脚本；Release 构建时自动补入 Python 与 SimEngine 并内嵌进 EXE
+├─ SM600-Patch/            # 老版本一键补丁模板（apply_patch.ps1 / .bat / 使用说明）
+├─ tools/                  # 构建脚本（含 SM600 补丁打包器）
 ├─ Livery.gd               # 品牌资产构建脚本（由 lingkong.png 生成图标/容器涂装）
 ├─ UAVLab/                 # X450 装调讲解模块
 ├─ *.glb / *.scn / *.png   # 模型、场景与贴图
