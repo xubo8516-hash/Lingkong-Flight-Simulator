@@ -640,6 +640,7 @@ func beep():
  if volume>0:
   sound.volume_db=linear_to_db(volume/100.)
   sound.play()
+var sm6=preload("res://UAVLab/RcCalibration.gd").new()
 func axis(i):
  if pads.is_empty():return 0.
  return Input.get_joy_axis(pads[device%pads.size()],axes[i])
@@ -692,6 +693,7 @@ func controls():
  var keys=[[KEY_A,KEY_D],[KEY_S,KEY_W],[KEY_LEFT,KEY_RIGHT],[KEY_DOWN,KEY_UP]]
  for i in 4:
   var v=(axis(i)-centers[i])*signs[i] if not pads.is_empty() else 0.
+  if not sm6.profile.is_empty() and not sm6.raw.is_empty():v=sm6.read(i,mode)
   var key=int(Input.is_key_pressed(keys[i][1]))-int(Input.is_key_pressed(keys[i][0]))
   var scale=.53 if Input.is_key_pressed(KEY_SHIFT) else 1.
   sticks[i]=clampf(sign(v)*maxf(abs(v)-.06,0)/.94+scale*key,-1,1)
@@ -766,6 +768,9 @@ func _physics_process(dt):
  if pad_poll<=0.:
   pad_poll=.5
   pads=Input.get_connected_joypads()
+ if sm6.step>=0 and menu!="遥控":sm6.action("smexit")
+ sm6.poll(-1 if pads.is_empty() else pads[device%pads.size()],dt)
+ if sm6.step>=0 or menu=="遥控":ui_dirty=true
  if crashed and state!="回放":return
  var before=craft.transform
  var was_air=not physics.on_ground
@@ -776,7 +781,11 @@ func _physics_process(dt):
   var surface=impact.ground(craft.position)
   physics.floor_y=surface+(.35 if task==10 else .32)
 
- if lab:return
+ if lab:
+  if lab.mode==6:
+   controls()
+   lab.station_ui.tuning.pilot=channels() if get_window().has_focus() and not get_viewport().gui_get_focus_owner() is LineEdit else Vector4.ZERO
+  return
  if state!="回放" and not demo:controls()
  sample_calibration(dt)
  if external:
@@ -944,18 +953,12 @@ func redraw_hud(dt):
 func open_lab():
  field.hide()
  lab=load("res://UAVLab/Lab.tscn").instantiate()
- lab.mode=4
+ lab.mode=5
  hud.hide()
  $Map.hide()
  craft.hide()
+ lab.exit_requested.connect(close_lab)
  hud.get_parent().add_child(lab)
- var exit_button=Button.new()
- exit_button.text="返回主页  F1"
- exit_button.position=Vector2(12,850)
- exit_button.size=Vector2(135,36)
- exit_button.add_theme_font_override("font",font)
- exit_button.pressed.connect(close_lab)
- lab.add_child(exit_button)
 func close_lab():
  ui_dirty=true
  lab.queue_free()
@@ -1110,7 +1113,7 @@ func home():
   btn(x,549+y,226,TASKS[4+i],"t"+str(4+i))
  btn(start+337,491,126,"考试标准","考试标准")
  btn(start,736,226,"人物漫游","t11")
- btn(start+238,736,226,"X450    装调讲解","lab")
+ btn(start+238,736,226,"F450    装调实验室","lab")
  btn(start,791,464,"地面站联动      /      WKDES   ·   Mission Planner","t12")
  btn(right-520,34,145,"浅色界面" if dark else "深色界面","theme")
  btn(right-362,34,151,"设备与环境","menu")
@@ -1463,6 +1466,22 @@ func remote_panel():
  stick_scope(Vector2(663,399),0)
  stick_scope(Vector2(1203,399),1)
  hud.draw_line(Vector2(935,267),Vector2(935,576),Color(CYAN,.3),1.5)
+ if sm6.step>=0 or not sm6.profile.is_empty():
+  var rows=sm6.working if sm6.step>=0 else sm6.profile
+  for k in 4:
+   var x=385+276*k
+   var bound=k<rows.size()
+   txt(x,652,sm6.NAMES[k]+("    轴 "+str(rows[k][0]) if bound else "   待识别"),20,CYAN)
+   if bound and not sm6.raw.is_empty():
+    var v=sm6.raw[rows[k][0]]
+    txt(x,710,"%+.2f"%v,19,GREEN)
+    hud.draw_line(Vector2(x+70,705),Vector2(x+244,705),Color(CYAN,.25),5.)
+    hud.draw_circle(Vector2(x+157+84*v,705),6,GREEN)
+  btn(382,761,425,"停止当前采样" if sm6.running else sm6.prompt(),"smstep",true)
+  btn(821,761,261,"取消绑定" if sm6.step>=0 else "恢复手动映射","smexit" if sm6.step>=0 else "smmanual")
+  btn(1094,761,271,"操纵响应    "+["柔和","标准","灵敏"][response],"response")
+  txt(386,852,sm6.info if sm6.info!="" else "已启用当前设备的四轴校准",17,CYAN)
+  return
  for i in 4:
   var y=623+floori(i%2)*58
   var x=384+floori(i/2.)*552
@@ -1471,6 +1490,7 @@ func remote_panel():
   btn(x+280,y,114,"反向","s"+str(i),signs[i]<0)
   txt(x+419,y+28,"%+d"%roundi(sticks[i]*100),18,GREEN)
  btn(382,761,260,"正在采样…" if calibration_id>=0 else "双杆居中校准","cal",true)
+ btn(944,761,481,sm6.prompt(),"smstep")
  btn(661,761,265,"操纵响应    "+["柔和","标准","灵敏"][response],"response")
  txt(388,852,calibration_text if calibration_text!="" else "将两根摇杆置于中位，保持稳定后开始校准。",17,CYAN)
 func environment_panel():
@@ -1757,6 +1777,12 @@ func act(id):
  ui_dirty=true
  hud.queue_redraw()
 func _act(id):
+ if id in ["smstep","smexit","smmanual"]:
+  if sm6.device<0:calibration_text="请先接入 USB 模拟遥控器。"
+  else:
+   calibration_id=-1
+   sm6.action(id)
+  return
  if crashed and state=="炸机" and id not in ["home","reset","full"]:return
  var i=int(id.substr(3)) if id.begins_with("inc") or id.begins_with("dec") else int(id.right(1)) if id.right(1).is_valid_int() else 0
  if id.begins_with("quieter") or id.begins_with("louder"):

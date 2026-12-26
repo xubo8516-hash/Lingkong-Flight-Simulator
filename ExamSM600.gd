@@ -236,6 +236,9 @@ func axis(i):
  if pads.is_empty():return 0.
  return live_axis(pads[device%pads.size()],axes[i])
 func controls():
+ if not test_mode and not sm6.profile.is_empty() and not sm6.raw.is_empty():
+  super.controls()
+  return
  var keys=[[KEY_A,KEY_D],[KEY_S,KEY_W],[KEY_LEFT,KEY_RIGHT],[KEY_DOWN,KEY_UP]]
  for i in 4:
   var v=0.
@@ -426,10 +429,14 @@ func raw_axis_line(ids):
  for a in Pad.AXIS_COUNT:parts.append("%+.2f"%live_axis(id,a))
  return "    原始轴 0–7： "+" ".join(parts)
 func remote_panel():
+ if sm6.step>=0 or not sm6.profile.is_empty():
+  super.remote_panel()
+  return
  var ids=live_ids()
  var label="未检测到手柄    ·    点击刷新"
  if not ids.is_empty():label="当前设备："+short_pad_name(Input.get_joy_name(ids[device%ids.size()]))+"    ·    点击切换"
- btn(382,168,1108,label,"device")
+ btn(382,168,760,label,"device")
+ btn(1155,168,335,sm6.prompt(),"smstep",true)
  box(382,228,1108,348)
  for i in 4:
   var x=398+floori(i%2)*550
@@ -479,6 +486,11 @@ func remote_panel():
   txt(388,674,"设备："+short_pad_name(name)+"（"+kind+"）"+raw_axis_line(ids),15,GREEN if kind=="SM600" else CYAN)
 
 func act(id):
+ if id in ["smstep","smexit","smmanual"]:
+  bind_channel=-1
+  cal_channel=-1
+  super.act(id)
+  return
  if id.begins_with("bind") and id.length()==5 and id.substr(4).is_valid_int():
   start_bind(int(id.substr(4)))
  elif id.begins_with("cal") and id.length()==4 and id.right(1).is_valid_int():
