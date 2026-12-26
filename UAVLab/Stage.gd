@@ -1,8 +1,9 @@
 extends SubViewportContainer
-const airframe=preload("res://UAVLab/X450.scn")
+const airframe=preload("res://UAVLab/Build.gd")
 var lab
 var scene=SubViewport.new()
-var plane=airframe.instantiate()
+var model=airframe.new()
+var plane=model.assemble()
 var parts=plane.get_node("Components")
 var cam=Camera3D.new()
 var origin={}
@@ -48,11 +49,11 @@ func _ready():
   sun.rotation_degrees=Vector3(a[0],a[1],0)
   sun.light_energy=a[2]
   sun.light_specular=.55
-  sun.shadow_enabled=a[2]>1
-  sun.directional_shadow_max_distance=3
+  sun.shadow_enabled=a[2]>.8
+  sun.directional_shadow_max_distance=2.1
   sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
-  sun.shadow_bias=.035
-  sun.shadow_normal_bias=1.5
+  sun.shadow_bias=.28
+  sun.shadow_normal_bias=.8
  floor_mesh=MeshInstance3D.new()
  floor_mesh.mesh=PlaneMesh.new()
  var m=StandardMaterial3D.new()
@@ -79,6 +80,7 @@ func _ready():
  glow.emission_energy_multiplier=.65
  for n in parts.get_children():
   origin[n]=n.transform
+  if str(n.name).begins_with("Harness"):continue
   for child in n.get_children():origin[child]=child.transform
  pose()
 func get_part(id):return parts.get_node(str(id))
@@ -122,6 +124,7 @@ func clear_mark():
  marked.clear()
 func setup():
  reset()
+ model.configure(lab.station_ui.fc,lab.station_ui.loom.applied,lab.station_ui.index-10 if lab.mode==5 and lab.station_ui.inverted else -1)
  var key=lab.topic*10+lab.step
  if lab.mode==0:
   match key:
@@ -178,6 +181,13 @@ func setup():
    for n in parts.get_children():
     if n.get_meta("group")==lab.selected:mark(n)
  elif lab.mode==3:lab.practice_pose()
+ for v in 3:get_part("Controller/Board"+str(v)).visible=lab.station_ui.fc==v
+ get_part("Transmitter").visible=lab.mode in [4,5]
+ if lab.mode==4:focus(Vector3(-.036,0,0),.822,.15,.64)
+ if lab.mode==5:
+  floor_mesh.hide()
+  lab.station_ui.arrange(lab)
+ if lab.mode==6:focus(Vector3.ZERO,.97,.25,.45)
  if not lab.started:
   center=target
   span=goal

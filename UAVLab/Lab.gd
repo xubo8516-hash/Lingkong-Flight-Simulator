@@ -1,4 +1,5 @@
 extends Control
+var station_ui=preload("res://UAVLab/Station.gd").new()
 const Data=preload("res://UAVLab/Lessons.gd")
 const Stage=preload("res://UAVLab/Stage.gd")
 const Overlay=preload("res://UAVLab/Overlay.gd")
@@ -10,6 +11,7 @@ const blue=Color("1062dc")
 const pale=Color("e8f2ff")
 const border=Color("dae3ef")
 const white=Color.WHITE
+signal exit_requested
 signal lesson_changed(index,section)
 signal component_selected(index)
 signal practice_completed(index,errors)
@@ -108,6 +110,8 @@ func button(p,x,y,w,h,s,fn,kind=0,fs=15):
  b.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
  for state in ["font_color","font_hover_color","font_focus_color","font_hover_pressed_color","font_pressed_color"]:
   b.add_theme_color_override(state,white if kind in [1,4] or "pressed" in state else (blue if kind==2 or "hover" in state else ink))
+ b.add_theme_stylebox_override("disabled",style(pale,r))
+ b.add_theme_color_override("font_disabled_color",mute)
  b.pressed.connect(fn)
  b.focus_mode=Control.FOCUS_NONE
  return put(p,b,x,y,w,h)
@@ -172,7 +176,9 @@ func layout():
  var f=minf(size.x/1440,size.y/840)
  board.scale=Vector2.ONE*f
  board.position=(size-board.size*f)*.5
+func _exit_tree():station_ui.tuning.leave()
 func switch(m):
+ if mode==6 and m!=6:station_ui.tuning.leave()
  if mode==3 and running>0:return
  if m==3 and mode==3 and job>=0:
   catalog()
@@ -215,9 +221,11 @@ func rebuild():
  if mode==0:lesson_panel()
  if mode in [1,2]:assembly()
  if mode==3:workshop()
+ if mode==5:station_ui.page(self)
+ if mode==6:station_ui.tuning.page(self)
  if mode==4:
   var p=card(ui,42,265,308,302)
-  label(p,24,20,270,46,"X450 四旋翼",26,ink,true)
+  label(p,24,20,270,46,"DJI Flame Wheel F450",26,ink,true)
   for i in 4:
    label(p,24,78+41*i,117,30,["对角轴距","桨叶规格","电机尺寸","动力电池"][i],15,mute)
    label(p,132,78+41*i,152,30,["450 mm","10 × 4.5 in","2212","3S  2200 mAh"][i],16,ink,true,2)
@@ -237,8 +245,11 @@ func header():
   bar.pivot_offset=Vector2(2,11)
   bar.rotation=a*PI/4
  label(ui,101,23,560,37,"无人机三维拆解实验室",25,ink,true)
- label(ui,102,60,500,19,"UAV  LAB     /     X450     ·     交互式学习",12,blue,true)
- button(ui,1032,32,120,42,"动手拆装",switch.bind(3),1 if mode==3 else 4)
+ label(ui,102,60,500,19,"UAV  LAB     /     F450     ·     交互式学习",12,blue,true)
+ if exit_requested.get_connections().size():button(ui,638,32,117,42,"返回主页",exit_requested.emit)
+ button(ui,768,32,120,42,"整机装配",switch.bind(5),1 if mode==5 else 0)
+ button(ui,900,32,120,42,"闭环调参",switch.bind(6),1 if mode==6 else 0)
+ button(ui,1032,32,120,42,"维修实训",switch.bind(3),1 if mode==3 else 4)
  button(ui,1164,32,94,42,"工具箱",toolbox)
  button(ui,1270,32,128,42,"操作与说明",about)
 func bottom():
@@ -395,7 +406,7 @@ func assembly():
   label(b,10,1,32,30,"%02d"%(i+1),13,blue,true)
   label(b,49,1,185,30,Data.parts[i][0],15,blue if i==selected else ink,i==selected)
  var q=card(ui,38,232,347,369)
- label(q,22,16,306,30,"结构导览    /    %02d · 14"%(selected+1) if mode==2 else "分解视图    /    X450",14,blue,true)
+ label(q,22,16,306,30,"结构导览    /    %02d · 14"%(selected+1) if mode==2 else "分解视图    /    F450",14,blue,true)
  label(q,22,52,309,43,"整机分解" if selected<0 else Data.parts[selected][0],23,ink,true)
  label(q,22,99,303,104,"从清单选择一组零件，或直接点击模型。拖动下方滑块，让各部件沿安装方向分开。" if selected<0 else Data.parts[selected][1],16,mute,false,0,true)
  if not zoomed:
@@ -427,6 +438,10 @@ func choose(idx):
  component_selected.emit(idx)
 func advance(i):choose(posmod(selected+i,14))
 func picked(n):
+ if mode==5:
+  if n:station_ui.picked(n)
+  return
+ if mode==6:return
  if not n:return
  var g=n.get_meta("group")
  if mode==4:switch(1)
@@ -662,6 +677,7 @@ func _process(dt):
    if tour_time>7:advance(1)
   if mode==2 and badge:badge.text="导览暂停" if paused else "自动导览    ·    %d 秒后切换"%ceili(7-tour_time)
   stage.update_model(dt)
+  if mode==6:station_ui.tuning.animate(self,dt)
   if mode==3 and job>=0:
    for m in markers:
     var p=stage.screen(stage.get_part(m[2]),m[1])
@@ -674,6 +690,7 @@ func _process(dt):
   back.queue_redraw()
   front.queue_redraw()
 func _unhandled_key_input(e):
+ if get_viewport().gui_get_focus_owner() is LineEdit:return
  if not e.pressed or e.echo:return
  if e.keycode==KEY_ESCAPE:
   if modal:close()
