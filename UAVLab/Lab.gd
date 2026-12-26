@@ -397,16 +397,16 @@ func dynamic():
 func assembly():
  var p=card(ui,1145,109,260,627)
  label(p,18,13,172,35,"部件清单",20,ink,true)
- label(p,173,13,65,35,"14 项",14,mute,false,2)
- for i in 14:
-  var y=55+33*i+28*(1+int(i>=5)+int(i>=10))
+ label(p,173,13,65,35,str(Data.parts.size())+" 项",14,mute,false,2)
+ for i in Data.parts.size():
+  var y=52+32*i+28*(1+int(i>=5)+int(i>=10))
   if i in [0,5,10]:
    label(p,20,y-29,215,26,["飞行平台","飞行控制","动力系统"][int(i/5)],13,mute,true)
   var b=button(p,11,y,238,32,"",choose.bind(i),2 if i==selected else 3)
   label(b,10,1,32,30,"%02d"%(i+1),13,blue,true)
   label(b,49,1,185,30,Data.parts[i][0],15,blue if i==selected else ink,i==selected)
  var q=card(ui,38,232,347,369)
- label(q,22,16,306,30,"结构导览    /    %02d · 14"%(selected+1) if mode==2 else "分解视图    /    F450",14,blue,true)
+ label(q,22,16,306,30,"结构导览    /    %02d · %d"%[selected+1,Data.parts.size()] if mode==2 else "分解视图    /    F450",14,blue,true)
  label(q,22,52,309,43,"整机分解" if selected<0 else Data.parts[selected][0],23,ink,true)
  label(q,22,99,303,104,"从清单选择一组零件，或直接点击模型。拖动下方滑块，让各部件沿安装方向分开。" if selected<0 else Data.parts[selected][1],16,mute,false,0,true)
  if not zoomed:
@@ -436,7 +436,7 @@ func choose(idx):
  rebuild()
  if zoomed:stage.single(idx)
  component_selected.emit(idx)
-func advance(i):choose(posmod(selected+i,14))
+func advance(i):choose(posmod(selected+i,Data.parts.size()))
 func picked(n):
  if mode==5:
   if n:station_ui.picked(n)
@@ -447,6 +447,9 @@ func picked(n):
  if mode==4:switch(1)
  if mode in [1,2]:choose(g)
  elif mode==0:
+  if g==14:
+   open_lesson(3,1)
+   return
   var idx=[10,11,12,13,5,6].find(g)
   if idx>=0 and idx!=topic:open_lesson(idx,0)
   else:popup_info(Data.parts[g][0],Data.parts[g][1])

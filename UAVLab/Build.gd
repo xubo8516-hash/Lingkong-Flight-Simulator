@@ -114,8 +114,9 @@ func cable(p,points,r,c):
   curve.add_point(points[i],-v,v)
  for i in points.size()-1:
   var a=points[i]
-  for j in range(1,5):
-   var b=curve.sample(i,j*.25)
+  var segments=9 if r>=1.76 else 4
+  for j in range(1,segments+1):
+   var b=curve.sample(i,float(j)/segments)
    rod(p,a,b+(b-a).normalized()*.22,r,c)
    a=b
 func bolt(p,pos,r=2.35,under=false):
@@ -141,6 +142,7 @@ func print_top(p,txt,pos,s,c,angle=0.):
 func frame():
  for k in 2:
   var n=part("Deck"+str(k),k*2,U*(22-32*k),U*(65-96*k))
+  if k==1:n.rotation.y=PDB_YAW
   n.add_child(preload("res://UAVLab/Deck.gd").new().build(k==1))
   print_top(n,"F450   /   PDB" if k else "F450",Vector3(0,1.15,31 if k else 39),4,ivory)
   print_top(n,"FLAME WHEEL",Vector3(0,1.15,-30 if k else -39),2.8,gold)
@@ -152,11 +154,20 @@ func frame():
  for s in [-1,1]:
   box(b,Vector3(0,0,33*s),Vector3(50,34,12),dark)
   box(b,Vector3(0,17.1,33*s),Vector3(34,.3,3),orange)
-  cable(b,[Vector3(12*s,6,53),Vector3(9*s,6,69),Vector3(5*s,9,75)],2.5,red if s==1 else dark)
- box(b,Vector3(0,9,80),Vector3(19,10,16),0xffb51c)
- for s in [-1,1]:rod(b,Vector3(s*4.5,9,88),Vector3(s*4.5,9,90),3.1,gold)
+  box(b,Vector3(0,19.1,33*s),Vector3(35,3.8,5.2),dark)
+  for x in [-1,1]:
+   box(b,Vector3(23.65*x,12,33*s),Vector3(1.65,18,10),dark)
+   box(b,Vector3(20*x,-17.35,33*s),Vector3(5.5,.86,9.6),grey)
+ battery_lead(b,true)
+ battery_lead(b,false)
  box(b,Vector3(0,15.4,0),Vector3(45,1,46),0x3151c7)
  print_top(b,"3S\n2200",Vector3(0,16.2,0),8,ivory)
+ box(b,Vector3(0,-15.23,0),Vector3(44,.83,49),0x204cb3)
+ var decal=print_top(b,"▲   FRONT\n3S  LiPo\n2200 mAh",Vector3(0,-15.74,0),5.4,ivory)
+ decal.rotation=Vector3(PI/2,PI,0)
+ for side in [-1,1]:
+  var polarity=print_top(b,"+" if side>0 else "−",Vector3(side*7,-15.1,48),5,red if side>0 else ivory)
+  polarity.rotation=Vector3(PI/2,PI,0)
 func avionics():
  var f=part("Controller",5,U*39,U*150)
  for s in [-1,1]:
@@ -267,7 +278,13 @@ func arm(i):
  for s in [-1,1]:
   cyl(esc,Vector3(-21,4,s*5),3,6,grey)
   cyl(esc,Vector3(-21,7,s*5),2.8,.3,silver)
-  cable(esc,[Vector3(-26,0,s*6),Vector3(-42,-4,s*7),Vector3(-64,0,s*8),Vector3(-82,3,s*7)],1.65,red if s==1 else dark)
+  # Each ESC has its own pair of solder joints. Mirror routing on opposite arms.
+  var pad_pos=root_mm.get_node("Deck1").transform*Vector3(-sign(x.z)*(22.5 if s>0 else 31.5),1.45,sign(x.x)*(31.5 if s>0 else 22.5))
+  var solder=esc.transform.affine_inverse()*pad_pos
+  var side=sign(solder.z)
+  cable(esc,[Vector3(-26,0,side*6),Vector3(-44,-3,side*7),Vector3(-66,5,side*6),solder+Vector3(6,2,0),solder+Vector3(2,1,0)],1.55,red if s==1 else dark)
+  rod(esc,solder+Vector3(3,1,0),solder,.97,copper)
+  cyl(esc,solder,2.4,1.6,silver,20,.66).name="ESCPlus" if s>0 else "ESCMinus"
   box(esc,Vector3(22*s,-2,0),Vector3(3,2,25),ink)
  for j in 3:
   var w=node(esc,"Phase"+str(j),Vector3.ZERO)
@@ -650,18 +667,7 @@ func kit():
  var lens=cyl(led,Vector3(0,0,5),8,4,0x0bd8ad)
  lens.rotation.x=PI/2
  for s in [-1,1]:bolt(led,Vector3(8*s,10,0),1.)
- var pm=part("PowerModule",13,Vector3(-35,0,42),Vector3(-80,-80,40))
- box(pm,Vector3.ZERO,Vector3(22,8,34),pcb)
- var casing=preload("res://UAVLab/Deck.gd").new()
- casing.hole(0,0,23,35,2)
- casing.hole(0,12,9.95,5.46,.42)
- var lid_pm=casing.extrude(mat(grey))
- pm.add_child(lid_pm)
- lid_pm.position.y=5.78
- lid_pm.scale.y=1.78
- cyl(pm,U*6,6,4,grey)
- socket(node(pm,"Sense",Vector3(0,7.56-RIM,12)),6)
- for j in 2:cable(pm,[Vector3(6*j,0,16),Vector3(8,0,42),Vector3(32+8*j,-23,41)],1.9,[red,dark][j])
+ meter()
  for j in 9:part("Harness"+str(j),7,Vector3.ZERO,Vector3(0,28,0))
  configure(0,[])
 var signature=""
@@ -682,7 +688,7 @@ func configure(v,setup,flipped=-1):
  var custom=setup.size()>0 and setup[0]==v
  var alt=custom and setup[1]
  var mapping=setup[3] if custom else [0,1,2,3,4,5]
- var ends=[Vector3(-35,6.76,54),Vector3(46,40.2,-4),Vector3(28,104,-34),Vector3(0,17,57),Vector3(-43,34,10)]
+ var ends=[SENSE_POS.rotated(U,PDB_YAW),Vector3(46,40.2,-4),Vector3(28,104,-34),Vector3(0,17,57),Vector3(-43,34,10)]
  for j in 4:
   var a=PI*(.25+j*.5)
   ends.append(Vector3(109*cos(a),-12,109*sin(a)))
@@ -726,16 +732,17 @@ func configure(v,setup,flipped=-1):
     var offset=Vector3(i-1.5,0,0)*1.25
     cable(wire,[start+offset,Vector3(10,85,-41+i),Vector3(-19,65,-41+i),hub+offset],[.47,.42,.42,.47][i],[red,blue,orange,dark][i])
   if v==2:wire.get_node("Plug").basis=mini_jack(j).basis
-  if j<2 or j==4:plug(wire,start,bp,0.,ivory if j<2 else dark)
+  if j<2 or j==4:plug(wire,start,bp,PDB_YAW if j==0 else 0.,ivory if j<2 else dark)
   for i in pins:
    if j==4 and i in [2,3]:continue
    var other=mapping[i] if j==1 else i
    if other<0:continue
    if j==4:other=[0,1,0,0,2][i]
    var a=start+Vector3((other-(bp-1)*.5)*1.25,3.4 if j<2 or j==4 else 0,0)
+   if j==0:a=start+(a-start).rotated(U,PDB_YAW)
    var b=end+Vector3((i-(pins-1)*.5)*1.25,3.4,0).rotated(U,rot)
    var path=[a,a+U*7,Vector3(a.x*1.08,67+i*.65,a.z*.8),b+U*(13+i*.44),b]
-   if j==0:path=[a,a+U*9,Vector3(-29-i,48,53),Vector3(-29-i,61,b.z+7),b+U*7,b]
+   if j==0:path=[a,a+U*8,Vector3(-32-i,26,a.z-5),Vector3(-48-i,53,36),Vector3(-35-i,64,b.z+5),b+U*7,b]
    if j==2:path=[a,Vector3(30+i*.45,89,-36),Vector3(28,71,-40-i),Vector3(b.x,63,-35),b+U*8,b]
    if j==3:
     path=[a,Vector3(9+i,33,61),Vector3(31+i,57,47),b+U*11,b]
@@ -745,9 +752,108 @@ func configure(v,setup,flipped=-1):
     b=end+mini_jack(j).basis*Vector3((i-(pins-1)*.5)*1.25,3.4,0)
     var lane=Vector3(b.x,61+i*.92,-49)
     if j==3:lane=Vector3(-33-i,51,25)
-    if j==0:lane=Vector3(-31-i,53,-43)
+    if j==0:lane=Vector3(-58+i,53,-42)
     path=[a,a+U*8,lane,b+direction*12,b+direction*4,b]
+    if j==0:path=[a,a+U*8,Vector3(-32-i,26,a.z-5),Vector3(-48-i,53,36),lane,b+direction*12,b+direction*4,b]
    var col=[red,dark,orange,blue,0x28bc7d,dark,ivory,grey,gold,dark][i]
+   if j==0:col=[red,red,orange,blue,dark,dark][i]
    if j==1:col=preload("res://UAVLab/Loom.gd").COLORS[i]
    elif j==4:col=[red,ivory,dark][other]
    cable(wire,path,.49,col)
+
+# Power wiring in the assembled frame, mm. Two high-current conductors are
+# separate from the six-way low voltage lead at the top of the monitor.
+# Local -X of the elongated lower plate is the tail (+Z). Nose = -Z.
+const PDB_YAW=PI/2
+const METER_POS=Vector3(-76,-4,0)
+const SENSE_POS=Vector3(-76,2.1,-8)
+const XT_FACE=Vector3(0,-16,116)
+const BAT_GAP=18.
+func xt60(parent,at,battery):
+ var h=node(parent,"XT60",at)
+ var d=1. if battery else -1.
+ var yellow=0xffb312
+ # Shoulder at the mating plane. Battery side has recessed female contacts.
+ box(h,Vector3(0,0,5.6 if battery else -8.3),Vector3(15.6,8.6,9.8 if battery else 4.4),yellow)
+ box(h,Vector3(0,0,d*9.8),Vector3(16,9.4,2.4),0xd8890a)
+ for k in 3:box(h,Vector3(0,0,d*(6.4+k)),Vector3(15.9,9,.4),0xfca20a)
+ for side in [-1,1]:
+  var x=side*3.6
+  var port=node(h,"Plus" if side>0 else "Minus",Vector3(x,0,0))
+  rod(port,Vector3(0,0,10*d),Vector3(0,0,13*d),3.2,dark)
+  if battery:
+   for z in [-5.3,-2.1,.75]:
+    var rim=ring(port,Vector3(0,0,z),2.64,.71,yellow)
+    rim.rotation.x=PI*.5
+   for k in 16:
+    var a=k*TAU/16.
+    var edge=Vector3(cos(a),sin(a),0)
+    rod(port,edge*2.8+Vector3(0,0,-5.3),edge*2.8+Vector3(0,0,1),.68,yellow)
+    rod(port,edge*1.89+Vector3(0,0,-4.6),edge*1.89+Vector3(0,0,1),.38,gold)
+  else:
+   rod(port,Vector3(0,0,-6),Vector3(0,0,-.35),1.48,gold)
+   for k in [-1,1]:box(port,Vector3(.46*k,0,-.47),Vector3(.78,2.1,.25),gold)
+ for side in [-1,1]:
+  box(h,Vector3(0,4.6*side,.38 if battery else -3.14),Vector3(15.7,.85,.76 if battery else 6.28),yellow)
+  box(h,Vector3(side*7.6,0,.38 if battery else -3.14),Vector3(.75,8.9,.76 if battery else 6.28),yellow)
+ print_top(h,"−     +",Vector3(0,5.1,d*3.7),3.2,0x57380a)
+ return h
+func battery_lead(b,joined):
+ var lead=node(b,"Connected" if joined else "Unplugged")
+ lead.visible=joined
+ var at=XT_FACE-b.position+Vector3(0,0,0 if joined else BAT_GAP)
+ xt60(lead,at,true)
+ for side in [-1,1]:
+  var end=at+Vector3(3.6*side,0,12)
+  # Both leads exit the aft end, then fold in the vertical plane for mating.
+  var tail=end.z+16
+  cable(lead,[Vector3(7*side,2,54),Vector3(7*side,0,70),Vector3(6*side,-6,96),Vector3(5*side,-8,tail-13),Vector3(4*side,-6,tail-3),Vector3(3.6*side,4,tail),Vector3(3.6*side,14,tail-5),end+Vector3(0,0,3),end],2.22,red if side>0 else dark)
+func meter():
+ var deck=root_mm.get_node("Deck1")
+ var pm=part("PowerModule",14,deck.basis*METER_POS,Vector3(0,64,119))
+ pm.basis=deck.basis
+ rounded(pm,-U*3.55,Vector3(24,2.7,23),1.5,dark)
+ rounded(pm,-U*1.6,Vector3(25,1.45,25),1.45,pcb)
+ for i in 2:
+  var s=1 if i==0 else -1
+  var hue=red if i==0 else dark
+  var pad=Vector3(-54,1.16,s*6.5)
+  var tag="Plus" if i==0 else "Minus"
+  box(deck,pad,Vector3(8,.32,7.6),gold).name="BAT"+tag
+  print_top(deck,"+" if i==0 else "−",pad+Vector3(6,.12,0),4.5,red if i==0 else ivory)
+  for side in [-1,1]:
+   box(pm,Vector3(9.9*side,-.7,6.5*s),Vector3(4.5,.35,5.3),gold)
+   cyl(pm,Vector3(10*side,.18,6.5*s),2.18,1.85,silver,16,.68)
+   print_top(pm,"+" if i==0 else "−",Vector3(6.55*side,-.71,6.5*s),2.9,ivory)
+  var lead=node(pm,"Output"+tag)
+  var joint=pm.transform.affine_inverse()*(deck.transform*pad)+U*.26
+  cable(lead,[Vector3(10,.7,6.5*s),Vector3(14,1.35,6.5*s),Vector3(17,-.1,6.5*s),joint+Vector3(-2,1.7,0)],1.78,hue)
+  rod(lead,joint+Vector3(-2.7,2,0),joint+Vector3(1,.47,0),1.17,copper)
+  cyl(lead,joint,2.86,1.6,silver,24,.64).name="Solder"
+  var input=pm.transform.affine_inverse()*(XT_FACE+Vector3(3.6*s,0,-12))
+  cable(pm,[Vector3(-10,.62,6.5*s),Vector3(-17,.8,6.5*s),Vector3(-23,-3,5*s),input+Vector3(2,1,0),input],2.16,hue)
+ print_top(deck,"▲  FRONT",Vector3(76,1.1,0),3.6,ivory,-PDB_YAW)
+ print_top(deck,"BAT",Vector3(-53,1.19,0),2.75,ivory)
+ # Current shunt, sense amplifier, regulator and passives.
+ box(pm,Vector3(0,.1,6.5),Vector3(9.4,1.96,4.4),silver)
+ box(pm,Vector3(0,.26,6.5),Vector3(6.7,2,4.47),dark)
+ print_top(pm,"R001",Vector3(0,1.31,6.5),1.86,ivory)
+ box(pm,U*.28,Vector3(5.4,2.4,4.8),ink)
+ for k in 4:
+  for side in [-1,1]:
+   box(pm,Vector3(3.1*side,.1,k-1.5),Vector3(1,.5,.54),silver)
+   box(pm,Vector3(side*(5+k*1.55),-.25,2.76),Vector3(.92,1.,1.55),0xc9aa80)
+ cyl(pm,Vector3(-7,.85,-1),2.8,3.45,grey)
+ ring(pm,Vector3(-7,2.47,-1),2.1,.35,copper)
+ cyl(pm,Vector3(7,.84,-1),2.55,3.36,dark)
+ cyl(pm,Vector3(7,2.51,-1),2.27,.22,silver)
+ print_top(pm,"IN   /   CURRENT   /   OUT",Vector3(0,-.78,10.65),1.62,ivory)
+ box(pm,Vector3(0,.55,-8),Vector3(10.4,2.9,5.9),ink)
+ socket(node(pm,"Sense",SENSE_POS-METER_POS+U*(.8-RIM)),6)
+ var inlet=xt60(pm,pm.transform.affine_inverse()*XT_FACE,false)
+ inlet.rotation.y=-PDB_YAW
+func power_state(connected,red_done=true,black_done=true):
+ root_mm.get_node("LiPo/Connected").visible=connected
+ root_mm.get_node("LiPo/Unplugged").visible=not connected
+ root_mm.get_node("PowerModule/OutputPlus").visible=red_done
+ root_mm.get_node("PowerModule/OutputMinus").visible=black_done

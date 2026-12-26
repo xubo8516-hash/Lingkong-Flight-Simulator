@@ -1,17 +1,17 @@
 extends RefCounted
 const FC=["Pixhawk 2.4.8","CUAV V5+","6C Mini A"]
 const TASKS=[
- ["下层配电板","Deck1","先断开电池。定位下板，供电焊盘向上。"],
+ ["下层配电板","Deck1","将长凸耳对准前后。FRONT 指向两条红臂之间，BAT 焊盘在后方白臂一侧。"],
  ["机臂与起落支撑","Arm","红色双臂指向机头，白色双臂在后。四个电机中心的对角距为 450 mm。"],
  ["四套无刷电机","Motor","每臂固定一套 2212。检查轴能自由转动，螺钉不可碰绕组。"],
  ["电调与三相线","ESC","电调固定在机臂下方。三相线接电机，电源线接配电板，核对极性。"],
  ["上板及紧固件","Deck0","理顺线束，再对角锁紧固定件。"],
  ["安装飞控","Controller","减振座位于上板中心，箭头指向两条红臂之间。"],
- ["电源模块","PowerModule","固定电流检测模块。先接低压测量端，动力电池保持断开。"],
+ ["独立电流计","PowerModule","保持断电，依次点击板上 BAT 正、负焊盘，将电流计 OUT 端红黑粗线焊好。四组电调焊点另用。"],
  ["接收机与发射机","Radio","接收机固定在左侧。两根天线错开角度，远离动力线。"],
  ["定位与安全组件","GNSS","定位天线架高，检查方向标。安全开关和蜂鸣器应保持可触达。"],
  ["数传与尾灯","Telemetry","电台装于右侧，天线避开桨盘。LED 固定在白臂之间，透光面朝机尾。"],
- ["电源模块","电源检测","低压供电与电压、电流检测。禁止把电池直接接入信号口。"],
+ ["电流计采样线","采样线","将六芯线接到飞控电源口，传递低压供电、电流和电压信号。动力电流走粗线。"],
  ["SiK 数传","UART 线","TX 对 RX、RX 对 TX，共地。确认线序，不能只看插头形状。"],
  ["定位模块","定位线","核对定位及罗盘接口。"],
  ["机尾 LED","I²C 线","SDA、SCL 不可互换。外置灯为教学配件，需固件驱动支持。"],
@@ -20,8 +20,22 @@ const TASKS=[
  ["左后电调","PWM 2","左后接输出 2。"],
  ["左前电调","PWM 3","左前接输出 3。对角电机同向。"],
  ["右前电调","PWM 1","右前接输出 1。输出分配以实际机型配置为准。"],
- ["固定电池","LiPo","仅模拟绑紧，调整重心。真机调试须保持拆桨。"],
- ["安装正反桨","Prop","断电后安装。相邻桨镜像，对角同向。检查标记和螺母。"]]
+ ["固定电池","LiPo","电池长边沿机头到机尾方向固定。引线与电流计输入线均从机尾引出，暂不插合。"],
+ ["安装正反桨","Prop","断电后安装。相邻桨镜像，对角同向。检查标记和螺母。"],
+ ["接入电池","BatteryJoin","模拟插接，不启动电机。电池插头接电流计 IN，OUT 已焊至配电板。若绕过电流计，将无法测到整机电流。"]]
+var solder_count=0
+func weld(pad):
+ if index!=6 or solder_count==2:return false
+ if pad!=solder_count:
+  note="极性错误。红线接 BAT +，黑线接 BAT −。" if pad<2 else "这是电调焊盘。电流计请接 BAT 专用焊盘。"
+  return false
+ solder_count+=1
+ note="红线已焊好。请继续接黑线。" if solder_count==1 else "正负极已核对，确认固定电流计。"
+ return true
+func weld_click(pad):
+ weld(pad)
+ lab.rebuild()
+
 var loom=preload("res://UAVLab/Loom.gd").new()
 var fc=0
 var index=0
@@ -54,11 +68,21 @@ func arrange(l):
    for k in TASKS.size():
     if id.begins_with(TASKS[k][1]):step=k
   part.visible=step<index
-  if step==index and not wiring():
+  if step==index and not wiring() and index!=6:
    part.visible=true
    part.position+=part.get_meta("explode")*.37
    st.mark(part)
- if wiring():
+ st.model.power_state(index>=TASKS.size(),index>6 or solder_count>=1,index>6 or solder_count>=2)
+ if index==6:
+  st.isolate(["Deck1","PowerModule","ESC1","ESC2","ESC3","ESC4"])
+  st.focus(Vector3(0,-.004,.064),.118,1.47,1.19)
+ elif index in [19,21]:
+  st.isolate(["LiPo","PowerModule","Deck1"])
+  if index==19:
+   st.get_part("LiPo").position.y=-45
+   st.focus(Vector3(-.034,-.026,.043),.421,PI,-1.38)
+  else:st.focus(Vector3(.016,-.015,.096),.208,.37,1.07)
+ elif wiring():
   st.focus(Vector3(0,.04,0),.207,.06,1.33)
   if index>=15:st.focus(Vector3(0,.04,.054),.125,.25,.28)
   if selected:
@@ -68,7 +92,8 @@ func arrange(l):
    else:wire.position.y=14
    if index<15:st.mark(wire)
  elif index in [5,6,8,9]:st.focus(Vector3(0,.05,0),.42,.28,.77)
- elif index in [0,4]:st.focus(Vector3(0,.017,0),.272,.2,1.02)
+ elif index in [0,1]:st.focus(Vector3(.022,-.012,.005),.294,0.,1.39)
+ elif index==4:st.focus(Vector3(0,.017,0),.272,.2,1.02)
  else:st.focus(Vector3(-.015,0,0),.94,.2,.68)
 func change(i):
  if index>5 and i!=fc:
@@ -78,6 +103,12 @@ func change(i):
   note=""
  lab.rebuild()
 func undo():
+ if index==6 and solder_count>0:
+  solder_count-=1
+  note="已移除一处焊点。"
+  lab.rebuild()
+  return
+ if index==7:solder_count=2
  inverted=false
  index=maxi(0,index-1)
  selected=false
@@ -85,6 +116,12 @@ func undo():
  lab.rebuild()
 func apply(choice):
  if index>=TASKS.size():return false
+ if index==6 and solder_count<2:
+  note="两根输出线都焊好后才能继续。"
+  return false
+ if index==21 and choice!=21:
+  note="不能越过电流计直连配电板。请接电流计 IN。"
+  return false
  if index==11 and (loom.applied.is_empty() or loom.applied[0]!=fc):
   note="先打开线束窗口，检查并应用线序。"
   return false
@@ -115,13 +152,19 @@ func grab():
  lab.rebuild()
 func picked(n):
  if index>=TASKS.size():return
+ if index==6 and n.name in ["BATPlus","BATMinus"]:
+  weld_click(0 if n.name=="BATPlus" else 1)
+  return
+ if index==21:
+  click(21 if str(n.name) in ["LiPo","PowerModule"] else -1)
+  return
  if wiring():
   if str(n.name).begins_with("Harness"):grab()
   return
  click(index if str(n.name).begins_with(TASKS[index][1]) else -1)
 func page(l):
  lab=l
- for i in 5:l.button(l.ui,364+i*143,678,136,40,["飞控特写","电机与机臂","遥控器","整机","PWM 插座"][i],inspect_part.bind(i),2)
+ for i in 6:l.button(l.ui,357+i*122,678,117,40,["飞控特写","电机与机臂","遥控器","整机","PWM 插座","电流计"][i],inspect_part.bind(i),2)
  var left=l.card(l.ui,32,111,308,616)
  l.label(left,19,16,270,38,"装配工位   /   F450",21,l.ink,true)
  for i in 3:l.button(left,19,65+i*45,268,38,FC[i],change.bind(i),1 if fc==i else 0)
@@ -146,7 +189,21 @@ func page(l):
  l.label(left,20,459,268,60,note,15,l.blue,true,0,true)
  l.button(left,20,542,268,46,"拆下上一件 / 拔线",undo)
  var r=l.card(l.ui,1110,111,300,616)
- if wiring():
+ if index==6:
+  l.label(r,18,17,268,36,"电流计 OUT  →  配电板",19,l.ink,true)
+  l.label(r,18,77,264,45,["红线   /   选择正极焊盘","黑线   /   选择负极焊盘","两处焊点已完成"][solder_count],18,l.blue,true)
+  for j in 3:
+   var b=l.button(r,18,152+j*61,264,48,["BAT +    正极","BAT −    负极","ESC    电调焊盘"][j],weld_click.bind(j),2 if j<solder_count else 0)
+   b.disabled=solder_count==2
+  l.label(r,20,354,260,113,"IN 端留给电池插头。OUT 端接在四路电调分流之前，才能检测四路的总电流。",16,l.mute,false,0,true)
+  var ok=l.button(r,18,513,264,55,"确认安装电流计",click.bind(6),1)
+  ok.disabled=solder_count!=2
+ elif index==21:
+  l.label(r,18,18,268,36,"电池 XT60  →  选择接口",19,l.ink,true)
+  l.button(r,18,105,264,49,"电流计   /   IN",click.bind(21),2)
+  l.button(r,18,174,264,49,"直接接配电板",click.bind(-1))
+  l.label(r,18,272,264,116,"仅做断电插合示意。真实设备台架调试时保持拆桨。",16,l.mute,false,0,true)
+ elif wiring():
   var k=index-10
   l.label(r,18,12,264,36,"线头  →  飞控接口",19,l.ink,true)
   l.button(r,16,56,268,45,TASKS[index][1]+"   "+plugs()[k],grab,1 if selected else 2)
@@ -183,6 +240,12 @@ func inspect_part(i):
  elif i==2:
   st.isolate(["Transmitter"])
   st.focus(Vector3(-.339,.017,.119),.33,-.22,1.1)
+ elif i==5:
+  st.model.power_state(true)
+  detail_panel=lab.card(lab.ui,375,573,708,90)
+  lab.label(detail_panel,8,3,692,35,"电池   →   XT60   →   电流计   →   BAT 焊盘   →   四路电调     /     示意预览",15,lab.ink,true,1)
+  for j in 5:lab.button(detail_panel,12+j*138,42,132,36,["供电全貌","焊盘特写","分离 XT60","插合 XT60","机腹电池"][j],power_view.bind(j),2)
+  power_view(4 if saved==19 else 0)
  elif i==4:
   st.isolate(["Controller","Harness5","Harness6","Harness7","Harness8"])
   for j in 4:st.get_part("Harness"+str(5+j)).visible=saved>15+j
@@ -190,7 +253,9 @@ func inspect_part(i):
   detail_panel=lab.card(lab.ui,378,574,690,90)
   lab.label(detail_panel,16,4,650,35,"黑   −   GND          红   +   电源轨          橙   S   PWM 信号     /     选择通道可单独观察",15,lab.ink,true,1)
   for k in 5:lab.button(detail_panel,13+134*k,42,126,36,"排针全貌" if k==0 else "查看  M"+str(k)+"  三芯",one_lead.bind(k),2)
- else:st.focus(Vector3(-.044,.003,0),1.03,.18,.72)
+ else:
+  st.model.power_state(true)
+  st.focus(Vector3(-.044,.003,0),1.03,.18,.72)
  index=saved
 
 func one_lead(k):
@@ -207,3 +272,12 @@ func one_lead(k):
  for item in detail_panel.get_children():
   if str(item.name).begins_with("Single"):item.queue_free()
  lab.label(detail_panel,15,-34,660,30,"单线预览    /    M%d    ·    不改变装配进度"%k,15,lab.blue,true,1).name="Single"+str(k)
+
+func power_view(k):
+ var st=lab.stage
+ st.model.power_state(k!=2)
+ st.isolate(["LiPo","PowerModule","Deck1","ESC1","ESC2","ESC3","ESC4"] if k==0 else ["LiPo","PowerModule","Deck1"])
+ if k==0:st.focus(Vector3(.043,-.017,.055),.654,0.,1.08)
+ elif k==1:st.focus(Vector3(.005,-.006,.061),.103,1.42,1.24)
+ elif k==4:st.focus(Vector3(-.037,-.019,.069),.472,PI,-1.44)
+ else:st.focus(Vector3(.015,-.021,.139),.137,-.68,.63)

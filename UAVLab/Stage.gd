@@ -105,6 +105,7 @@ func reset():
  for n in origin:
   n.transform=origin[n]
   n.visible=true
+ model.power_state(true)
  spread=0.
  amount=0.
  floor_mesh.visible=true
@@ -158,9 +159,8 @@ func setup():
      if n.visible:n.position.y*=2.9
     focus(b.position*.001,.207,.96,.33)
    31,32:
-    isolate(["LiPo","Deck1","ESC1","ESC2","ESC3","ESC4"])
-    get_part("LiPo").position.y=-98
-    focus(Vector3(0,-.056,0),.59,.36,.58)
+    isolate(["LiPo","PowerModule","Deck1","ESC1","ESC2","ESC3","ESC4"])
+    focus(Vector3(-.016,-.013,.008),.49,-.21,1.08)
    40:
     isolate(["Controller"])
     var f=get_part("Controller")
@@ -205,7 +205,12 @@ func single(idx):
   n=get_part(ids[-1])
   at=n.position*.001
   if idx in [1,3,4]:at=n.to_global(Vector3(128,-56 if idx==3 else 0,0))
- focus(at,[.24,.35,.24,.29,.35,.145,.19,.19,.048,.046,.38,.072,.204,.232][idx],.5,.54)
+ if idx==13:
+  focus(Vector3(-.024,-.028,.038),.308,PI,-1.21)
+  clear_mark()
+  return
+ if idx==14:at+=Vector3(0,-.005,.019)
+ focus(at,[.24,.35,.31,.29,.35,.145,.19,.19,.048,.046,.38,.072,.204,.31,.132][idx],.5,.54)
  clear_mark()
 func update_model(dt):
  var k=1-exp(-dt*10)
@@ -254,7 +259,7 @@ func pick(pos):
    var d=a.distance_to(m.to_global(pt))
    if d<best:
     best=d
-    hit=n
+    hit=m if lab.mode==5 and lab.station_ui.index==6 and m.name in ["BATPlus","BATMinus"] else n
  return hit
 func _gui_input(e):
  if e is InputEventScreenTouch:

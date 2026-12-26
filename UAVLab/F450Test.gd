@@ -33,6 +33,16 @@ func start():
  for v in 3:
   st.index=0
   st.change(v)
+  var deck=lab.stage.get_part("Deck1")
+  var nose=deck.basis*Vector3.RIGHT
+  check(nose.is_equal_approx(Vector3.FORWARD),"long PDB ears face fore and aft")
+  check(lab.stage.get_part("PowerModule").position.z>52,"current meter on aft tab")
+  if v==0:
+   st.index=1
+   lab.rebuild()
+   await shot("fore_aft")
+   st.index=0
+   lab.rebuild()
   st.inspect_part(0)
   await shot("board"+str(v))
   var fc=lab.stage.get_part("Controller/Board"+str(v))
@@ -51,8 +61,32 @@ func start():
   await shot("flush"+str(v))
   st.inspect_part(4)
   await shot("pwm_empty"+str(v))
-  for i in 21:
+  for i in st.TASKS.size():
    check(not st.apply(-1),[i,"reject"])
+   if i==6:
+    st.solder_count=0
+    lab.rebuild()
+    var view=lab.stage
+    view.center=view.target
+    view.span=view.goal
+    view.pose()
+    for pad_name in ["BATPlus","BATMinus"]:
+     var pad=view.get_part("Deck1/"+pad_name)
+     check(view.pick(view.screen(pad))==pad,"direct 3D pad selection")
+    if v==0:await shot("meter_bare")
+    check(not st.apply(6),"missing both joints")
+    check(not st.weld(1) and not st.weld(2),"polarity and ESC pad rejection")
+    check(st.weld(0) and not st.apply(6),"plus only")
+    st.undo()
+    check(st.solder_count==0,"desolder")
+    check(st.weld(0) and not st.weld(0) and st.weld(1),"separate power pads")
+    lab.rebuild()
+    if v==0:await shot("meter_install")
+   if i==21:
+    lab.rebuild()
+    check(not st.apply(-1),"cannot bypass meter")
+    check(lab.stage.get_part("LiPo/Unplugged").is_visible_in_tree(),"battery open")
+    if v==0:await shot("meter_open")
    if i==11:
     st.selected=true
     check(not st.apply(1),"reject unverified")
@@ -101,7 +135,38 @@ func start():
     lab.rebuild()
     await shot("connected"+str(v))
   lab.rebuild()
-  check(st.index==21,"complete")
+  check(st.index==22,"complete")
+  var pack=lab.stage.get_part("LiPo")
+  check((pack.basis*Vector3.FORWARD).is_equal_approx(nose),"battery aligned with PDB")
+  for connector in ["PowerModule/XT60","LiPo/Connected/XT60","LiPo/Unplugged/XT60"]:
+   var face=lab.stage.get_part(connector)
+   var center=lab.stage.parts.to_local(face.global_position)
+   check(absf(center.x)<.001 and center.z>92 and face.global_basis.z.normalized().is_equal_approx(Vector3.BACK),"aft axial XT60")
+
+  for motor in 4:
+   for polarity in ["Plus","Minus"]:
+    var joint=lab.stage.get_part("ESC"+str(motor+1)+"/ESC"+polarity)
+    var local=deck.to_local(joint.global_position)
+    var pos=polarity=="Plus"
+    check(absf(absf(local.x)-(22.5 if pos else 31.5))<.01 and absf(absf(local.z)-(31.5 if pos else 22.5))<.01,"ESC solder on rotated pad")
+  check(lab.stage.get_part("LiPo/Connected").is_visible_in_tree(),"battery connected")
+  for sign_name in ["Plus","Minus"]:
+   var pad=lab.stage.get_part("Deck1/BAT"+sign_name)
+   var solder=lab.stage.get_part("PowerModule/Output"+sign_name+"/Solder")
+   check(pad.global_position.distance_to(solder.global_position)<.0004,"solder landed")
+   var plug=lab.stage.get_part("LiPo/Connected/XT60/"+sign_name)
+   var socket=lab.stage.get_part("PowerModule/XT60/"+sign_name)
+   check(plug.global_position.distance_to(socket.global_position)<.00001,"XT60 alignment")
+  st.undo()
+  check(st.index==21 and lab.stage.get_part("LiPo/Unplugged").is_visible_in_tree(),"unplug battery first")
+  st.click(21)
+  if v==0:
+   st.inspect_part(5)
+   for k in 5:
+    st.power_view(k)
+    await shot("meter"+str(k))
+   lab.rebuild()
+
   st.inspect_part(4)
   await shot("pwm"+str(v))
   if v in [0,1,2]:
@@ -123,10 +188,17 @@ func start():
    st.inspect_part(2)
    await shot("tx")
   st.undo()
+  check(st.index==21,"unplug")
+  st.undo()
   check(st.index==20,"undo")
  lab.switch(4)
  await shot("hero")
  lab.switch(1)
+ lab.choose(14)
+ lab.primary()
+ check(lab.stage.get_part("PowerModule").visible and not lab.stage.get_part("LiPo").visible,"isolated current monitor")
+ await shot("meter_solo")
+ lab.primary()
  await shot("explode")
  lab.open_lesson(0,0)
  await shot("lift")
