@@ -7,10 +7,10 @@ func tag(p,s,col=blue):
  var width=lab.fnt.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+38
  p.x=clampf(p.x,425,1160-width)
  p.y=clampf(p.y,106,710)
- var bg=lab.style(Color(1,1,1,.96),15,Color("d6e2ef"),true)
+ var bg=lab.style(lab.surface,15,lab.border,true)
  draw_style_box(bg,Rect2(p,Vector2(width,31)))
  draw_circle(p+Vector2(15,16),4,col,true,-1,true)
- draw_string(lab.fnt,p+Vector2(26,21),s,HORIZONTAL_ALIGNMENT_LEFT,-1,14,ink)
+ draw_string(lab.fnt,p+Vector2(26,21),s,HORIZONTAL_ALIGNMENT_LEFT,-1,14,lab.ink)
 func _draw():
  if not lab or not lab.stage:return
  var st=lab.stage

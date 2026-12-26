@@ -9,6 +9,15 @@ var axis=0
 var pilot=Vector4.ZERO
 const Plant=preload("res://UAVLab/Plant.gd")
 var live=preload("res://UAVLab/Live.gd").new()
+var ripple=0.
+var crossings=0
+var settle_error=0.
+var motor_data=[]
+const Guide=preload("res://UAVLab/ParamGuide.gd")
+var notes={}
+var guide
+var description
+var subtext
 var plant
 var online=false
 var realtime=false
@@ -26,13 +35,14 @@ func leave():
  live.stop()
 func manual():
  leave()
+ accum=0.
  plant=Plant.new()
  plant.configure(self)
  realtime=true
  lab.rebuild()
 func bench():
  leave()
- run()
+ run(false)
  lab.rebuild()
 func connect_sim():
  leave()
@@ -84,7 +94,7 @@ func tick_flight(dt):
   altitude=plant.position.y
   rpm=plant.motors.dot(Vector4.ONE)*12.
   summary.text=VERSION[firmware]+"    /    本地四轴响应"
-  msg.text="东向 %.2f m     南向 %.2f m    ·    升降速度 %+.2f m/s"%[plant.position.x,plant.position.z,plant.velocity.y]
+  msg.text="角速度波动 %.2f°/s    电机输出变化 %.2f%%    垂直速度 %+.2f m/s"%[plant.vibration,plant.torque_ripple,plant.velocity.y]
  lab.stage.plane.rotation=Vector3(a.y,-a.z,-a.x)
  for i in 4:
   var speed=rpm if online else plant.motors[i]*48.
@@ -119,6 +129,9 @@ func names(a):
  var ids=["MC_"+px+"_P" if firmware else "ATC_ANG_"+key+"_P"]
  for s in ["P","I","D","FF","K" if firmware else "IMAX"]:
   ids.append(("MC_"+px+"RATE_" if firmware else "ATC_RAT_"+key+"_")+s)
+ if firmware:ids.append(["MC_RR_INT_LIM","MC_PR_INT_LIM","MC_YR_INT_LIM"][a])
+ else:
+  for suffix in ["FLTT","FLTE","FLTD","D_FF","PDMX"]:ids.append("ATC_RAT_"+key+"_"+suffix)
  return ids
 func load_table(f):
  firmware=f
@@ -131,10 +144,13 @@ func load_table(f):
   var ids=names(a)
   for j in ids.size():
    var key=ids[j]
-   gains[key]=float(items[key][3]) if f else ([4.5,.135,.135,.0036,0.,.5] if a!=2 else [4.5,.2,.02,0.,0.,.5])[j]
+   gains[key]=float(items[key][3]) if f else ([4.5,.135,.135,.0036,0.,.5,20.,0.,20.,0.,0.] if a!=2 else [4.5,.2,.02,0.,0.,.5,15.,2.5,20.,0.,0.])[j]
  if firmware:
   for id in Plant.PX:gains[id]=float(items[id][3])
  else:gains.merge(Plant.AP)
+ notes=Guide.make(self)
+ for id in gains:
+  if notes.has(id):items[id][6]=notes[id][0]
  active=names(axis)[1]
  query=""
  last=[]
@@ -150,37 +166,41 @@ func validate(id,s):
  if r[2].is_valid_float() and s.to_float()>float(r[2]):return "高于上限"
  return ""
 func response():
- var g=[]
- for id in names(axis):g.append(float(val(id)))
- var gain=g[5] if firmware else 1.
- var imax=.3 if firmware else g[5]
- var moment=.021 if axis==2 else .011
- var torque=.52 if axis==2 else 1.65
- var angle=0.
- var rate=0.
- var motor=0.
- var integral=0.
- var accel=0.
+ var bench_model=Plant.new()
+ bench_model.configure(self)
  var out=[]
+ motor_data=[]
  peak=0.
+ crossings=0
+ var high=-INF
+ var low=INF
+ var sign_last=0
  for i in 1000:
   var demand=deg_to_rad(15.) if i>=50 and i<550 else 0.
-  var target=clampf((demand-angle)*g[0],-3.8,3.8)
-  var error=target-rate
-  var u=gain*(g[1]*error-g[3]*accel)+integral+target*g[4]
-  if absf(u)<1. or u*error<0.:
-   integral=clampf(integral+gain*g[2]*error*.004,-imax,imax)
-  motor+=(clampf(u,-1.,1.)-motor)*(1.-exp(-.004/.043))
-  var alpha=(motor*torque-.014*rate)/moment
-  accel+=.32*(alpha-accel)
-  rate+=alpha*.004
-  angle+=rate*.004
-  out.append(rad_to_deg(angle))
-  if i<550:peak=maxf(peak,out[-1])
+  bench_model.step(.004,Vector4.ZERO,axis,demand)
+  var angle=rad_to_deg(bench_model.attitude[axis])
+  out.append(angle)
+  motor_data.append(bench_model.motors)
+  if i<550:peak=maxf(peak,angle)
+  if i>=300 and i<550:
+   high=maxf(high,angle)
+   low=minf(low,angle)
+   var diff=angle-15.
+   if absf(diff)>.1:
+    var direction=signf(diff)
+    if sign_last!=0 and direction!=sign_last:crossings+=1
+    sign_last=direction
+ ripple=high-low
+ settle_error=absf(out[-1])
  return out
-func run():
+func diagnosis():
+ if crossings>=3 and ripple>.4:return "持续振荡"
+ if peak>17.:return "超调明显"
+ if settle_error>1. or peak<13.5:return "跟随偏慢"
+ return "响应平稳"
+func run(compare=true):
  clock=0.
- last=data if not last.is_empty() or is_instance_valid(chart) else []
+ if compare:last=data
  data=response()
  if is_instance_valid(chart):chart.queue_redraw()
 func change(f,a):
@@ -192,11 +212,19 @@ func change(f,a):
 func toggle():
  live_only=not live_only
  lab.rebuild()
+func explain(id):
+ var row=items.get(id,[])
+ if row.is_empty():return ["固件扩展参数","当前固件新增或更名的参数，离线目录没有对应定义。请核对固件版本。"]
+ if gains.has(id) and notes.has(id):return notes[id]
+ return [row[6],Guide.effect(id,row)]
 func filter(s):
  query=s
  list.clear()
  for id in (live.rows if online else (gains if live_only else items)):
-  if s.is_empty() or s.to_upper() in id:list.add_item(id)
+  var name_cn=items[id][6] if id in items else ""
+  if s.is_empty() or s.to_upper() in id.to_upper() or s in name_cn or ("PID"==s.to_upper() and id in gains and id in names(0)+names(1)+names(2)):
+   list.add_item(id)
+   list.set_item_tooltip(list.item_count-1,name_cn)
  if s.to_upper() in live.rows and online:
   for k in list.item_count:
    if list.get_item_text(k)==s.to_upper():list.select(k);select(k);return
@@ -204,6 +232,9 @@ func filter(s):
   list.select(0)
   select(0)
  else:
+  guide.text=""
+  description.text=""
+  subtext.text=""
   header.text="正在枚举运行参数" if online and live.rows.is_empty() else "无匹配参数"
   limits.text=""
   field.text=""
@@ -211,6 +242,11 @@ func filter(s):
   result.text=""
 func select(i):
  active=list.get_item_text(i)
+ var info=explain(active)
+ guide.text=info[0]
+ guide.tooltip_text=info[0]
+ description.text=info[1]
+ subtext.text=("固件回读  ·  硬件相关项依赖实际配置" if online else ("四轴模式可实时改值，观察变化" if active in gains else "目录参考  ·  离线保存不改变机身"))
  if online:
   var row=live.rows[active]
   header.text=active
@@ -230,6 +266,7 @@ func select(i):
  write_btn.disabled=not field.editable
  result.text="只读" if "R" in flag else ("未提供初值" if field.text=="" else "")
 func commit():
+ if write_btn.disabled or not field.editable:return
  if online:
   var s=field.text.strip_edges()
   if not live.rows.has(active) or not s.is_valid_float() or not is_finite(s.to_float()) or (live.rows[active][1]<9 and not s.is_valid_int()):
@@ -249,6 +286,14 @@ func commit():
  if error!="":
   result.text=error
   return
+ if firmware==1 and active in ["MPC_THR_MIN","MPC_THR_MAX"]:
+  var other="MPC_THR_MIN" if active=="MPC_THR_MAX" else "MPC_THR_MAX"
+  if (active=="MPC_THR_MIN" and field.text.to_float()>float(val(other))) or (active=="MPC_THR_MAX" and field.text.to_float()<float(val(other))):
+   result.text="推力下限不得大于上限"
+   return
+ if active in gains and absf(field.text.to_float())>100000.:
+  result.text="超出台架数值保护范围"
+  return
  var old=val(active)
  cfg.set_value(VERSION[firmware],active,field.text.to_float())
  if cfg.save(file)!=OK:
@@ -260,14 +305,28 @@ func commit():
   result.text="已重算闭环响应"
   for a in 3:
    if active in names(a):axis=a
-  if realtime:manual();return
-  run()
-  lab.rebuild()
+  if realtime:
+   plant.configure(self)
+   result.text="已更新 · 保留当前飞行状态"
+   field.release_focus()
+   return
+  if active in names(axis):
+   run()
+   field.release_focus()
+   result.text="已应用 · "+diagnosis()
+   lab.rebuild()
+   result.text="已应用 · "+diagnosis()
+  else:
+   manual()
+   result.text="已应用到四轴台架"
 func reset():
  for id in names(axis):
   if cfg.has_section_key(VERSION[firmware],id):cfg.erase_section_key(VERSION[firmware],id)
  if cfg.save(file)!=OK:result.text="保存失败";return
- if realtime:manual();return
+ if realtime:
+  plant.configure(self)
+  if not list.get_selected_items().is_empty():select(list.get_selected_items()[0])
+  return
  run()
  lab.rebuild()
 func line(p,x,y,w):
@@ -283,10 +342,11 @@ func page(l):
  if online:l.button(p,15,66,304,38,"退出实时 SITL   /   返回台架",bench,2)
  else:l.button(p,15,66,304,38,"模拟 %d 项   /   查看全部 %d 项"%[gains.size(),items.size()] if live_only else "全部 %d 项    /    仅看模拟"%items.size(),toggle,2)
  var search=line(p,15,113,304)
- search.placeholder_text="输入参数名筛选"
+ search.placeholder_text="搜英文编号或中文含义"
  search.text=query
  search.text_changed.connect(filter)
  list=l.put(p,ItemList.new(),15,162,304,433)
+ list.add_theme_font_override("font",l.fnt)
  list.add_theme_stylebox_override("panel",l.style(Color("142a48"),10))
  list.item_selected.connect(select)
  list.add_theme_font_size_override("font_size",15)
@@ -297,12 +357,17 @@ func page(l):
  field=line(r,16,133,178)
  write_btn=l.button(r,201,133,115,40,"写入",commit,1)
  result=l.label(r,18,178,300,30,"",15,l.blue)
+ field.text_submitted.connect(func(_s):commit())
+ var help=l.card(r,15,218,303,230,l.pale,13,false)
+ guide=l.label(help,13,8,277,58,"",17,l.ink,true,0,true)
+ guide.clip_text=true
+ description=l.label(help,13,69,277,119,"",15,l.ink,false,0,true)
+ subtext=l.label(help,13,192,279,29,"",13,l.blue,true)
  l.button(l.ui,397,111,195,40,"单轴阶跃",bench,1 if not realtime and not online else 2)
  l.button(l.ui,610,111,195,40,"四轴操控",manual,1 if realtime else 2)
  l.button(l.ui,822,111,219,40,"ArduCopter SITL",connect_sim,1 if online else 2)
  if online or realtime:
-  l.label(r,17,229,300,36,"仿真控制",20,l.ink,true)
-  l.label(r,17,268,297,223,"独立的本机仿真实例。等待预检完成后解锁，先轻推油门，再观察姿态变化。参数请在锁定时修改。\n\n退出后实例销毁。回读仅确认固件返回值，重启项与未接入的外设可能没有动作。" if online else "使用已校准的遥控器，或用键盘控制偏航、升降、横滚和俯仰。模型视角跟随机身位置。\n修改增益会重置状态，逐步调整并观察过冲、回正和高度保持。",16,l.mute,false,0,true)
+  l.label(r,17,457,300,75,"预检后解锁，锁定后再写入。每项写入均等待固件回读。" if online else "改值后直接生效，保留当前姿态。短推横滚杆后回中，观察有无持续振荡。",15,l.mute,false,0,true)
   if online:l.button(r,16,538,300,49,"解锁 / 锁定仿真电机",arm,1)
   else:l.button(r,16,538,300,49,"重置台架",manual,1)
   var flight=l.card(l.ui,391,537,660,191,Color("11233f"))
@@ -310,19 +375,20 @@ func page(l):
   readout=l.label(flight,22,58,615,31,"",16,Color("a1ebef"))
   values_box=l.label(flight,22,96,615,30,"",16,Color.WHITE)
   msg=l.label(flight,22,134,615,38,"",15,Color("b5cee9"))
-  filter(query)
+  restore_selection()
   l.stage.focus(Vector3(0,-.139,0),1.17,.25,.45)
   return
- l.label(r,17,229,300,36,"稳定性实验   /   15° 阶跃",20,l.ink,true)
- for i in 3:l.button(r,16+i*102,278,95,38,["横滚","俯仰","偏航"][i],change.bind(firmware,i),1 if axis==i else 0)
- l.label(r,18,322,294,202,"01   先选轴，观察回中与超调。\n02   调速率 P，提高跟随速度。\n03   小步增加 D 抑制振荡。\n04   用 I 消除持续偏差，最后调角度 P。\n每轮只改一项，比较前后曲线。",16,l.mute,false,0,true)
+ for i in 3:l.button(r,16+i*102,465,95,43,["横滚","俯仰","偏航"][i],change.bind(firmware,i),1 if axis==i else 0)
  l.button(r,16,538,146,49,"恢复本轴",reset)
- l.button(r,171,538,146,49,"重放响应",run,1)
+ l.button(r,171,538,146,49,"重放响应",run.bind(false),1)
  var box=l.card(l.ui,391,529,660,199,Color("11233f"))
  status=l.label(box,16,7,628,35,"",15,Color.WHITE,true)
  chart=l.put(box,Control.new(),20,49,617,105)
  chart.draw.connect(draw)
- l.label(box,16,157,632,31,"蓝色 实际角度     绿色 目标     灰色 上次     /     4 秒单轴教学台架，未连接真机",14,Color("b5cee9"))
+ l.label(box,16,157,632,31,"蓝色 仿真角度    绿色 15° 目标    灰色 上次    /    4 秒虚拟台架    ·    稳段 1.2–2.2 秒",14,Color("b5cee9"))
+ restore_selection()
+ l.stage.focus(Vector3(0,-.151,0),1.02,.25,.45)
+func restore_selection():
  var id=active
  filter(query)
  for i in list.item_count:
@@ -331,15 +397,22 @@ func page(l):
    list.ensure_current_is_visible()
    select(i)
    break
- l.stage.focus(Vector3(0,-.151,0),1.02,.25,.45)
 func draw():
  var c=chart
  for i in 5:c.draw_line(Vector2(0,25*i),Vector2(616,25*i),Color("284461"))
- c.draw_polyline(PackedVector2Array([Vector2(0,75),Vector2(31,75),Vector2(31,30),Vector2(339,30),Vector2(339,75),Vector2(616,75)]),Color("5cd1a6"),1.6,true)
+ var low=minf(-6.,data.min())
+ var high=maxf(24.,data.max())
+ if not last.is_empty():
+  low=minf(low,last.min())
+  high=maxf(high,last.max())
+ var scale_y=99./maxf(.1,high-low)
+ var zero=3.+high*scale_y
+ var goal=zero-15.*scale_y
+ c.draw_polyline(PackedVector2Array([Vector2(0,zero),Vector2(31,zero),Vector2(31,goal),Vector2(339,goal),Vector2(339,zero),Vector2(616,zero)]),Color("5cd1a6"),1.6,true)
  for arr in [last,data]:
   if arr.is_empty():continue
   var points=PackedVector2Array()
-  for i in range(0,1000,2):points.append(Vector2(i*.616,clampf(75-arr[i]*3,0,104)))
+  for i in range(0,1000,2):points.append(Vector2(i*.616,clampf(zero-arr[i]*scale_y,0,104)))
   c.draw_polyline(points,Color("4fbaff") if arr==data else Color("8d989f"),2.,true)
  c.draw_line(Vector2(clock*154,0),Vector2(clock*154,104),Color.WHITE,1.4)
 func animate(l,dt):
@@ -347,6 +420,9 @@ func animate(l,dt):
  if not is_instance_valid(status):return
  clock=minf(clock+dt,3.999)
  var y=data[int(clock*250)]
- l.stage.plane.rotation=[Vector3.BACK,Vector3.RIGHT,Vector3.UP][axis]*deg_to_rad(y)
- status.text="%s    %.2f s       模型角度 %.2f°       峰值 %.2f°       超调 %.1f%%"%[["横滚","俯仰","偏航"][axis],clock,y,peak,maxf(0.,peak-15)*100/15.]
+ l.stage.plane.rotation=[Vector3.FORWARD,Vector3.RIGHT,Vector3.DOWN][axis]*deg_to_rad(y)
+ for i in 4:
+  var speed=motor_data[int(clock*250)][i]
+  l.stage.get_part("Prop"+str(i+1)).rotate_y(speed*48.*dt*(1 if i%2 else -1))
+ status.text="%s   %s    角度 %.1f°    超调 %.1f%%    稳段峰峰值 %.2f°"%[["横滚","俯仰","偏航"][axis],diagnosis(),y,maxf(0.,peak-15)*100/15.,ripple]
  chart.queue_redraw()

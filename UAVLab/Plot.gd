@@ -11,7 +11,7 @@ func arrow(a,b,c):
  line(b,b+d.rotated(.46)*5,c,1.4)
  line(b,b+d.rotated(-.46)*5,c,1.4)
 func txt(p,s,c=grey,w=110):
- draw_string(lab.fnt,p,s,HORIZONTAL_ALIGNMENT_CENTER,w,12,c)
+ draw_string(lab.fnt,p,s,HORIZONTAL_ALIGNMENT_CENTER,w,12,lab.mute if c==grey else c)
 func _draw():
  if not lab:return
  draw_set_transform(Vector2.ZERO,0,size/Vector2(300,124))

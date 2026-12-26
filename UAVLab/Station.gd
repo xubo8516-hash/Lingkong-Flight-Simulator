@@ -13,7 +13,7 @@ const TASKS=[
  ["数传与尾灯","Telemetry","电台装于右侧，天线避开桨盘。LED 固定在白臂之间，透光面朝机尾。"],
  ["电流计采样线","采样线","将六芯线接到飞控电源口，传递低压供电、电流和电压信号。动力电流走粗线。"],
  ["SiK 数传","UART 线","TX 对 RX、RX 对 TX，共地。确认线序，不能只看插头形状。"],
- ["定位模块","定位线","核对定位及罗盘接口。"],
+ ["定位模块","定位线","从定位天线直接接到飞控定位口。"],
  ["机尾 LED","I²C 线","SDA、SCL 不可互换。外置灯为教学配件，需固件驱动支持。"],
  ["接收机","SBUS","接收机输出接遥控输入，区分输入端与舵机输出端。"],
  ["右后电调","PWM 4","本练习按 X 型混控编号，右后电调接输出 4。"],
@@ -46,12 +46,12 @@ var detail_panel
 var lab
 var tuning=preload("res://UAVLab/Tuning.gd").new()
 func ports():
- return [["POWER","TELEM 1","GPS","I²C 分线器","RC IN","MAIN 4","MAIN 2","MAIN 3","MAIN 1"],
+ return [["POWER","TELEM 1","GPS","I²C","RC IN","MAIN 4","MAIN 2","MAIN 3","MAIN 1"],
  ["POWER 1","TELEM 1","GPS & SAFETY","I²C","RC IN","M4","M2","M3","M1"],
  ["POWER","TELEM 1","GPS 1","I²C","RC IN","MAIN 4","MAIN 2","MAIN 3","MAIN 1"]][fc]
 func plugs():
  var plug="DF13" if fc==0 else "GH"
- return [plug+" 6P",plug+" 6P","DF13 6P + 4P" if fc==0 else "GH 10P",plug+" 4P","SBUS 3P","PWM 3P","PWM 3P","PWM 3P","PWM 3P"]
+ return [plug+" 6P",plug+" 6P","DF13 6P" if fc==0 else "GH 10P",plug+" 4P","SBUS 3P","PWM 3P","PWM 3P","PWM 3P","PWM 3P"]
 func wiring():return index>=10 and index<19
 func arrange(l):
  var st=l.stage
@@ -84,13 +84,18 @@ func arrange(l):
   else:st.focus(Vector3(.016,-.015,.096),.208,.37,1.07)
  elif wiring():
   st.focus(Vector3(0,.04,0),.207,.06,1.33)
-  if index>=15:st.focus(Vector3(0,.04,.054),.125,.25,.28)
-  if selected:
+  if index>=15:
+   # Keep installed leads attached while isolating the PWM bank.
+   st.isolate(["Controller"])
+   for j in range(5,index-9):
+    st.get_part("Harness"+str(j)).visible=true
+   var x=st.model.pwm_x(fc,st.model.PWM_ORDER[index-15])
+   st.focus(Vector3(x*.001+.004,.036,st.model.lip(fc)*.001+.008),.067,-.71 if index in [17,18] else .71,.31)
+  elif selected:
    var wire=st.get_part("Harness"+str(index-10))
    wire.visible=true
-   if index>=15:wire.position.z=14
-   else:wire.position.y=14
-   if index<15:st.mark(wire)
+   wire.position.y=14
+   st.mark(wire)
  elif index in [5,6,8,9]:st.focus(Vector3(0,.05,0),.42,.28,.77)
  elif index in [0,1]:st.focus(Vector3(.022,-.012,.005),.294,0.,1.39)
  elif index==4:st.focus(Vector3(0,.017,0),.272,.2,1.02)
@@ -139,7 +144,9 @@ func apply(choice):
  selected=false
  return true
 func click(choice):
- apply(choice)
+ if index in [15,16,17,18]:selected=true
+ var pwm=ports()[index-10] if index in [15,16,17,18] else ""
+ if apply(choice) and pwm!="":note=pwm+" 已插好，三芯已对齐。"
  lab.rebuild()
 func flip():
  inverted=not inverted
@@ -147,6 +154,9 @@ func flip():
  note="插头已翻转，请核对三芯。"
  lab.rebuild()
 func grab():
+ if index in [15,16,17,18]:
+  click(index-10)
+  return
  selected=not selected
  note="在右侧选择目标接口" if selected else ""
  lab.rebuild()
@@ -159,7 +169,10 @@ func picked(n):
   click(21 if str(n.name) in ["LiPo","PowerModule"] else -1)
   return
  if wiring():
-  if str(n.name).begins_with("Harness"):grab()
+  if str(n.name).begins_with("Harness"):
+   var j=int(str(n.name).trim_prefix("Harness"))
+   if index>=15:click(j)
+   elif j==index-10:grab()
   return
  click(index if str(n.name).begins_with(TASKS[index][1]) else -1)
 func page(l):
@@ -173,9 +186,9 @@ func page(l):
  l.label(left,20,253,265,45,"整机完成" if done else TASKS[index][0],23,l.ink,true)
  var brief="可逆序拆卸，或进入闭环调参台。所有连接仅用于虚拟教学。" if done else TASKS[index][2]
  if index<=11:l.button(left,20,418,268,40,"打开双端线束窗口",loom.open.bind(self),1 if index==11 else 2)
- if index==12:brief+=" GPS 与罗盘分线，罗盘接 I²C 分线器。" if fc==0 else " 这里使用集成定位、安全开关的十针线束。"
+ if index==12:brief+=" 定位模块直连 GPS 口，本练习不另接外置罗盘。" if fc==0 else " 这里使用集成定位、安全开关的十针线束。"
  if index>=15 and index<19:
-  brief+=" 三芯教学电调，红线为电源轨，四路共用一个供电源。"
+  brief+=" 点击悬空插头、目标排针或右侧插入按钮。红线为公共电源轨。"
   l.button(left,20,421,266,38,"翻转插头   /   "+("倒置" if inverted else "正向"),flip,2)
   var panel=l.card(l.ui,371,113,337,130,Color("15243d"))
   l.label(panel,15,5,305,26,"正视尾部   /   "+ports()[index-10],15,l.white,true)
@@ -206,7 +219,8 @@ func page(l):
  elif wiring():
   var k=index-10
   l.label(r,18,12,264,36,"线头  →  飞控接口",19,l.ink,true)
-  l.button(r,16,56,268,45,TASKS[index][1]+"   "+plugs()[k],grab,1 if selected else 2)
+  var btn_title="插入 "+ports()[k]+"   ·   三芯" if k>=5 else TASKS[index][1]+"   "+plugs()[k]
+  l.button(r,16,56,268,45,btn_title,grab,1 if selected or k>=5 else 2)
   l.label(r,18,110,265,32,"目标   "+ports()[k],16,l.blue,true)
   for i in 9:
    var j=[4,2,0,1,3,8,6,7,5][i]
@@ -229,6 +243,7 @@ func inspect_part(i):
  var saved=index
  index=TASKS.size()
  st.reset()
+ st.model.configure(fc,loom.applied)
  for v in 3:st.get_part("Controller/Board"+str(v)).visible=v==fc
  st.floor_mesh.hide()
  if i==0:
@@ -248,7 +263,8 @@ func inspect_part(i):
   power_view(4 if saved==19 else 0)
  elif i==4:
   st.isolate(["Controller","Harness5","Harness6","Harness7","Harness8"])
-  for j in 4:st.get_part("Harness"+str(5+j)).visible=saved>15+j
+  if saved in [15,16,17,18]:st.model.configure(fc,loom.applied,saved-10 if inverted else -1,saved-10)
+  for j in 4:st.get_part("Harness"+str(5+j)).visible=saved>=15+j
   st.focus(Vector3(.002,.035,.027 if fc==2 else .041),.095,.27,.245)
   detail_panel=lab.card(lab.ui,378,574,690,90)
   lab.label(detail_panel,16,4,650,35,"黑   −   GND          红   +   电源轨          橙   S   PWM 信号     /     选择通道可单独观察",15,lab.ink,true,1)

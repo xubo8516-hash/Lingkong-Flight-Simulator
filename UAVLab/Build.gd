@@ -188,7 +188,7 @@ func avionics():
  cyl(gps,U*6,23,3,grey,56,.91)
  ring(gps,U*7.4,18,.62,silver)
  print_top(gps,"▲\nGNSS",U*7.7,6.5,ivory)
- cable(gps,[Vector3(-4,-4,0),Vector3(-4,-73,0),Vector3(-9,-80,10),Vector3(-18,-63,4)],1.3,dark)
+ box(gps,Vector3(0,-5,7),Vector3(14,3,5),dark)
  var rx=part("Radio",7,Vector3(-43,32,-12),Vector3(-109,102,0))
  box(rx,Vector3.ZERO,Vector3(20,14,45),ink)
  box(rx,U*7,Vector3(19,.5,33),orange)
@@ -585,8 +585,8 @@ func rear_bank(fc,v,top):
   var label=print_top(n,["-","+","S"][i],Vector3(-22.3,2.54-i*2.54,.15),1.8,ivory)
   label.rotation=Vector3.ZERO
   label.visible=v==0
-func servo_plug(wire,v,ch):
- var z=lip(v)
+func servo_plug(wire,v,ch,offset=0.):
+ var z=lip(v)+offset
  var center=Vector3(pwm_x(v,ch),40.9 if v==2 else 39.,z)
  if v==2 and ch==0:center.y=39.+1.9-6.57
  var plug_body=node(wire,"ServoPlug",center)
@@ -605,18 +605,18 @@ func servo_plug(wire,v,ch):
  box(plug_body,Vector3(0,3.95,3.2),Vector3(1.9,.22,4.7),orange if ch else blue)
  print_top(plug_body,str(ch) if ch else "R",Vector3(0,4.09,3.1),1.9,ink)
  return center+Vector3(0,0,6.4)
-func pwm_harness(wire,v,j,reverse):
+func pwm_harness(wire,v,j,reverse,offset=0.):
  var ch=PWM_ORDER[j-5]
  var angle=PI*(.25+(j-5)*.5)
  var axis=Vector3(cos(angle),0,sin(angle))
- var end=servo_plug(wire,v,ch)
+ var end=servo_plug(wire,v,ch,offset)
  if reverse:wire.get_node("ServoPlug").rotation.z=PI
  for i in 3:
   var start=axis*109+Vector3(-axis.z,0,axis.x)*(i-1.)*1.6-U*11.8
   var plug_exit=end+U*((i-1 if v==2 else 1-i)*2.54)*(-1 if reverse else 1)
   var x=sign(axis.x)*(54.+j-5+i*1.65)
   var height=plug_exit.y+(5. if ch in [2,4] else -5.)
-  var lane=76.+[8.,-6.,4.,-10.][ch-1]
+  var lane=76.+[8.,-6.,4.,-10.][ch-1]+offset
   var path=[start,start-axis*8,Vector3(x,-14,axis.z*83),Vector3(x,5,46),Vector3(x*.92,height-7,lane),Vector3(x*.42,height,lane+1.8),Vector3(end.x+(2. if ch in [1,4] else -2.),height,lane-4),plug_exit+Vector3(0,0,6),plug_exit]
   var c=[0x141922,0xe33137,0xff9b1b][i]
   cable(wire,path,.66,c)
@@ -681,14 +681,14 @@ func plug(n,at,pins,rot,plastic):
   box(end,Vector3((i-(pins-1)*.5)*1.25,3.41,0),Vector3(.87,.16,1.6),dark)
   box(end,Vector3((i-(pins-1)*.5)*1.25,1.7,-1.92),Vector3(.57,1.1,.14),gold)
  box(end,Vector3(-w*.5+.41,2,-1.97),Vector3(.65,1.8,.22),red)
-func configure(v,setup,flipped=-1):
- var sig=str(v,setup,flipped)
+func configure(v,setup,flipped=-1,pending=-1):
+ var sig=str(v,setup,flipped,pending)
  if signature==sig:return
  signature=sig
  var custom=setup.size()>0 and setup[0]==v
  var alt=custom and setup[1]
  var mapping=setup[3] if custom else [0,1,2,3,4,5]
- var ends=[SENSE_POS.rotated(U,PDB_YAW),Vector3(46,40.2,-4),Vector3(28,104,-34),Vector3(0,17,57),Vector3(-43,34,10)]
+ var ends=[SENSE_POS.rotated(U,PDB_YAW),Vector3(46,40.2,-4),Vector3(28,103,-27),Vector3(0,17,57),Vector3(-43,34,10)]
  for j in 4:
   var a=PI*(.25+j*.5)
   ends.append(Vector3(109*cos(a),-12,109*sin(a)))
@@ -696,7 +696,7 @@ func configure(v,setup,flipped=-1):
   var wire=root_mm.get_node("Harness"+str(j))
   for c in wire.get_children():c.free()
   if j>=5:
-   pwm_harness(wire,v,j,j==flipped)
+   pwm_harness(wire,v,j,j==flipped,12. if j==pending else 0.)
    continue
   var start=ends[j]
   if j==4:
@@ -724,13 +724,6 @@ func configure(v,setup,flipped=-1):
    box(wire,start+U*2,Vector3(15,4,7),pcb)
    start+=U*4
   plug(wire,end,pins,rot,0x5cc877 if v==1 and j<4 else (ivory if j<4 else dark))
-  if j==2 and v==0:
-   var hub=Vector3(-29,51,-31)
-   rounded(wire,hub,Vector3(9,4,14),1.,ink)
-   print_top(wire,"I2C",hub+U*2.1,2.5,ivory)
-   for i in 4:
-    var offset=Vector3(i-1.5,0,0)*1.25
-    cable(wire,[start+offset,Vector3(10,85,-41+i),Vector3(-19,65,-41+i),hub+offset],[.47,.42,.42,.47][i],[red,blue,orange,dark][i])
   if v==2:wire.get_node("Plug").basis=mini_jack(j).basis
   if j<2 or j==4:plug(wire,start,bp,PDB_YAW if j==0 else 0.,ivory if j<2 else dark)
   for i in pins:
@@ -743,10 +736,10 @@ func configure(v,setup,flipped=-1):
    var b=end+Vector3((i-(pins-1)*.5)*1.25,3.4,0).rotated(U,rot)
    var path=[a,a+U*7,Vector3(a.x*1.08,67+i*.65,a.z*.8),b+U*(13+i*.44),b]
    if j==0:path=[a,a+U*8,Vector3(-32-i,26,a.z-5),Vector3(-48-i,53,36),Vector3(-35-i,64,b.z+5),b+U*7,b]
-   if j==2:path=[a,Vector3(30+i*.45,89,-36),Vector3(28,71,-40-i),Vector3(b.x,63,-35),b+U*8,b]
+   if j==2:path=[a,a-U*12,Vector3(a.x,75,-28),Vector3(b.x,63,-27),b+U*8,b]
    if j==3:
     path=[a,Vector3(9+i,33,61),Vector3(31+i,57,47),b+U*11,b]
-    if v==0:path=[a,Vector3(-27-i,23,61),Vector3(-33-i,51,23),Vector3(-29+i-1.5,53,-31),b+U*9,b]
+    if v==0:path=[a,Vector3(-27-i,23,61),Vector3(-33-i,51,23),Vector3(-32-i,55,-18),b+U*9,b]
    if j>=4:path=[a,Vector3(a.x*1.18,18+i,a.z*.86),Vector3(sign(a.x)*(42+i*2),34,59),b+Vector3(0,5,13),b]
    if v==2:
     b=end+mini_jack(j).basis*Vector3((i-(pins-1)*.5)*1.25,3.4,0)
@@ -754,6 +747,7 @@ func configure(v,setup,flipped=-1):
     if j==3:lane=Vector3(-33-i,51,25)
     if j==0:lane=Vector3(-58+i,53,-42)
     path=[a,a+U*8,lane,b+direction*12,b+direction*4,b]
+    if j==2:path=[a,a-U*12,Vector3(a.x,76,-28),lane,b+direction*12,b+direction*4,b]
     if j==0:path=[a,a+U*8,Vector3(-32-i,26,a.z-5),Vector3(-48-i,53,36),lane,b+direction*12,b+direction*4,b]
    var col=[red,dark,orange,blue,0x28bc7d,dark,ivory,grey,gold,dark][i]
    if j==0:col=[red,red,orange,blue,dark,dark][i]

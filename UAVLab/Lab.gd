@@ -5,12 +5,30 @@ const Stage=preload("res://UAVLab/Stage.gd")
 const Overlay=preload("res://UAVLab/Overlay.gd")
 const Plot=preload("res://UAVLab/Plot.gd")
 const fnt=preload("res://UAVLab/Sans.otf")
-const ink=Color("18263c")
-const mute=Color("63728a")
-const blue=Color("1062dc")
-const pale=Color("e8f2ff")
-const border=Color("dae3ef")
+var ink=Color("18263c")
+var mute=Color("63728a")
+var blue=Color("1062dc")
+var pale=Color("e8f2ff")
+var border=Color("dae3ef")
 const white=Color.WHITE
+var dark=false
+var surface=Color.WHITE
+var canvas=Color("f2f6fb")
+var accent=Color("1062dc")
+var hover=Color("ddecff")
+func inherit_palette():
+ var home=get_tree().current_scene
+ if home and home!=self and "dark" in home:dark=home.dark
+ if not dark:return
+ canvas=Color("0b1220")
+ surface=Color("182439")
+ ink=Color("eef5ff")
+ mute=Color("afc3db")
+ pale=Color("243d5b")
+ blue=Color("7bc6ff")
+ border=Color("324661")
+ hover=Color("314e71")
+ accent=Color("175ebd")
 signal exit_requested
 signal lesson_changed(index,section)
 signal component_selected(index)
@@ -80,7 +98,7 @@ func style(c,r=12,edge=Color.TRANSPARENT,shadow=false):
   s.shadow_size=16
   s.shadow_offset=Vector2(0,5)
  return s
-func card(p,x,y,w,h,c=white,r=19,shadow=true):
+func card(p,x,y,w,h,c=surface,r=19,shadow=true):
  var n=put(p,Panel.new(),x,y,w,h)
  n.add_theme_stylebox_override("panel",style(c,r,border if shadow else Color.TRANSPARENT,shadow))
  return n
@@ -102,10 +120,10 @@ func button(p,x,y,w,h,s,fn,kind=0,fs=15):
  b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
  b.add_theme_font_size_override("font_size",fs)
  b.add_theme_font_override("font",bold if kind in [1,2] else fnt)
- var col=[white,blue,pale,Color.TRANSPARENT,ink][kind]
+ var col=[surface,accent,pale,Color.TRANSPARENT,Color("334e70") if dark else ink][kind]
  var r=10 if h<=40 else 14
  b.add_theme_stylebox_override("normal",style(col,r,border if not kind else Color.TRANSPARENT))
- b.add_theme_stylebox_override("hover",style(Color("2975ed") if kind in [1,4] else Color("ddecff"),r))
+ b.add_theme_stylebox_override("hover",style(Color("2975ed") if kind in [1,4] else hover,r))
  b.add_theme_stylebox_override("pressed",style(Color("0752bc"),r))
  b.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
  for state in ["font_color","font_hover_color","font_focus_color","font_hover_pressed_color","font_pressed_color"]:
@@ -138,11 +156,12 @@ func slider(p,x,y,w,lo,hi,v,fn):
  s.value_changed.connect(fn)
  return put(p,s,x,y,w,28)
 func _ready():
+ inherit_palette()
  bold=FontVariation.new()
  bold.base_font=fnt
  bold.variation_embolden=.65
  var bg=ColorRect.new()
- bg.color=Color("f2f6fb")
+ bg.color=canvas
  add_child(bg)
  bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  add_child(board)
@@ -234,12 +253,12 @@ func rebuild():
  dynamic()
 func header():
  for y in [0,748]:
-  var strip=card(ui,0,y,1440,92,Color("f2f6fb"),0,false)
+  var strip=card(ui,0,y,1440,92,canvas,0,false)
   strip.mouse_filter=Control.MOUSE_FILTER_IGNORE
- var logo=card(ui,38,29,48,48,blue,14,false)
+ var logo=card(ui,38,29,48,48,accent,14,false)
  for i in 4:
   var t=card(logo,10+16*(i%2),10+16*int(i/2),12,12,white,6,false)
-  card(t,3,3,6,6,blue,3,false)
+  card(t,3,3,6,6,accent,3,false)
  for a in [-1,1]:
   var bar=card(logo,22,13,4,22,white,2,false)
   bar.pivot_offset=Vector2(2,11)
@@ -253,7 +272,7 @@ func header():
  button(ui,1164,32,94,42,"工具箱",toolbox)
  button(ui,1270,32,128,42,"操作与说明",about)
 func bottom():
- var p=card(ui,454,755,535,62,white,22)
+ var p=card(ui,454,755,535,62,surface,22)
  for i in 4:
   var m=[4,1,0,2][i]
   button(p,9+110*i,8,103,46,["整机","拆解","原理","导览"][i],switch.bind(m),1 if m==mode else 3,17)
@@ -292,7 +311,7 @@ func lesson_panel():
   button(panel,21+w*i,68,w-6,37,str(i+1)+"   "+data[i][0],open_lesson.bind(topic,i),1 if step==i else 0)
  label(panel,23,119,329,32,part[1],18,ink,true)
  label(panel,23,156,329,74,part[2],15,mute,false,0,true)
- var bg=card(panel,22,246,331,135,Color("f3f7fc"),12,false)
+ var bg=card(panel,22,246,331,135,canvas,12,false)
  plot=Plot.new()
  plot.lab=self
  put(bg,plot,5,3,321,128)
@@ -483,7 +502,7 @@ func details(big):
  var p=dialog(part[1],650)
  var graph=Plot.new()
  graph.lab=self
- var bg=card(p,36,90,636,256,Color("f3f7fc"),12,false)
+ var bg=card(p,36,90,636,256,canvas,12,false)
  put(bg,graph,16,4,604,248)
  label(p,38,362,632,199,part[3] if not big else part[2]+"\n\n"+part[3].split("\n\n")[0],17,ink,false,0,true)
  button(p,36,578,636,44,"查看图示说明" if not big else "查看原理详解",details.bind(not big),2)

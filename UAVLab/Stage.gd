@@ -125,7 +125,9 @@ func clear_mark():
  marked.clear()
 func setup():
  reset()
- model.configure(lab.station_ui.fc,lab.station_ui.loom.applied,lab.station_ui.index-10 if lab.mode==5 and lab.station_ui.inverted else -1)
+ var station=lab.station_ui
+ var pending=station.index-10 if lab.mode==5 and station.index in [15,16,17,18] else -1
+ model.configure(station.fc,station.loom.applied,pending if station.inverted else -1,pending)
  var key=lab.topic*10+lab.step
  if lab.mode==0:
   match key:
@@ -247,6 +249,24 @@ func update_model(dt):
 func pick(pos):
  var a=cam.project_ray_origin(pos)
  var b=a+cam.project_ray_normal(pos)*4
+ var station=lab.station_ui
+ if lab.mode==5 and station.index in [15,16,17,18] and parts.get_node("Controller").visible:
+  # The plug sits closer to the camera than any pin. Hit-test its housing first.
+  var pending=get_part("Harness"+str(station.index-10))
+  if pending.visible:
+   var tf=pending.get_node("ServoPlug").global_transform.affine_inverse()
+   var bounds=AABB(Vector3(-1.27,-4.1,-5),Vector3(2.54,8.25,12))
+   if bounds.intersects_segment(tf*a,tf*b)!=null:return pending
+  # Project the channel centres, including pins hidden behind neighbouring leads.
+  var bank=get_part("Controller/Board"+str(station.fc)+"/PWM_Bay")
+  var pin=bank.to_local(a)
+  var ray=bank.to_local(b)-pin
+  if ray.z<-.001:
+   var p=pin-ray*(pin.z+1.4)/ray.z
+   if absf(p.y)<4.3:
+    for j in 4:
+     if absf(p.x-model.pwm_x(station.fc,model.PWM_ORDER[j]))<1.27:
+      return get_part("Harness"+str(5+j))
  var best=99.
  var hit=null
  for n in parts.get_children():

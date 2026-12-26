@@ -149,7 +149,7 @@ func face(x,labels,a):
  var c=l.card(screen,x,148,264,55,Color("233750"),9,false)
  for j in labels.size():
   var u=12+j*40
-  var cell=l.card(c,u,8,37,39,Color("ecf3fc"),4,false)
+  var cell=l.card(c,u,8,37,39,l.surface,4,false)
   l.card(cell,11,4,14,10,Color("d39948"),2,false)
   l.label(cell,0,14,37,22,str(j+1),14,l.blue if j==0 else l.ink,true,1)
  l.card(c,97,-5,70,9,Color("233750"),2,false)
@@ -178,7 +178,7 @@ func paint():
  if is_instance_valid(screen):
   w.remove_child(screen)
   screen.queue_free()
- screen=l.card(w,0,0,1090,690,Color("eff4fc"),0,false)
+ screen=l.card(w,0,0,1090,690,l.canvas,0,false)
  screen.draw.connect(lines)
  l.label(screen,34,14,700,40,"数传线束    /    双端配线",23,l.ink,true)
  l.button(screen,697,15,205,38,"教学转接板 4P" if adapter else "3DR SiK Air  6P",change_profile,2)
@@ -191,6 +191,6 @@ func paint():
   l.button(screen,340+i*103,154,96,36,["清空","同序","交换 2/3","反序"][i],preset.bind(i),0,14)
  face(34,A,true)
  face(792,pins(),false)
- var foot=l.card(screen,34,499,1022,89,Color("dcefe9") if ok else Color("ffece7"),10,false)
- l.label(foot,17,5,987,79,message,17,Color("076350") if ok else Color("9a4027"),true,0,true)
+ var foot=l.card(screen,34,499,1022,89,(Color("173f39") if ok else Color("492f35")) if l.dark else (Color("dcefe9") if ok else Color("ffece7")),10,false)
+ l.label(foot,17,5,987,79,message,17,(Color("8ef6d6") if ok else Color("ffc6b6")) if l.dark else (Color("076350") if ok else Color("9a4027")),true,0,true)
  for i in 6:l.button(screen,34+174*i,608,154,49,["取消","拔出本芯","读入","保存草稿","检查","检查并应用"][i],[close,select_b.bind(-1),restore,save_map.bind(false),inspect,save_map.bind(true)][i],1 if i==5 else 2 if i==4 else 0)
